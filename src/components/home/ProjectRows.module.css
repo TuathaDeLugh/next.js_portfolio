@@ -1,0 +1,18 @@
+.title {
+  text-decoration: underline transparent 4px;
+  text-underline-offset: 0.18em;
+  transition: text-decoration-color 200ms;
+}
+
+.row:focus-visible {
+  outline-offset: -3px;
+}
+
+.row:is(:hover, :focus-visible) .title {
+  text-decoration-color: rgb(var(--action));
+}
+
+.row:is(:hover, :focus-visible) :global(.flag-strip) {
+  animation: flag-wave 900ms linear infinite;
+  animation-delay: calc(var(--i) * 35ms);
+}

@@ -1,45 +1,52 @@
-<h1 align="center" id="title">Umang Sailor portfolio</h1>
+# Umang Sailor's portfolio
 
-<p align="center"><img src="https://raw.githubusercontent.com/TuathaDeLugh/trynew/master/public/readme.png" alt="project-image"></p>
+A portfolio with its own admin, built with Next.js 16, React 19, Tailwind CSS, GSAP
+and MongoDB. The design is based on the signal flags ships use to spell words; see
+[docs/design.md](docs/design.md) before changing how anything looks.
 
-<p id="description">personal portfolio website for umang Sailor</p>
+## Run it
 
-<h2>🚀 Demo</h2>
+You need Node.js 20.9 or later and a MongoDB database.
 
-[https://umangsailor-try.vercel.app/](https://umangsailor-try.vercel.app/)
-
-  
-  
-<h2>🧐 Features</h2>
-
-Here're some of the project's best features:
-
-*   Compatable for all screen size
-*   pages content can control by admin
-*   optimized
-
-<h2>🛠️ Installation Steps:</h2>
-
-<p>1. install all packages</p>
-
-```
-npm i
-```
-
-<p>2. add .env file</p>
-
-<p>3. start server</p>
-
-```
+```bash
+npm install
 npm run dev
 ```
 
-  
-  
-<h2>💻 Built with</h2>
+Create a `.env` file first:
 
-Technologies used in the project:
+| Variable | What it is for |
+| --- | --- |
+| `MONGO_URI` | MongoDB connection string. Without it the public pages show the copy in `src/server/queries/fallback.ts`. |
+| `NEXTAUTH_SECRET` | Signs admin sessions. |
+| `NEXTAUTH_URL` | The site's address, in production. |
+| `MAILUSER`, `MAILPASS` | Zoho SMTP account that forwards contact messages. |
 
-<img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/javascript/javascript-original.svg" height="40" width="52" alt="javascript logo"  />
-<img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/nextjs/nextjs-original.svg" height="40" width="52" alt="nextjs logo"  />
-<img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/tailwindcss/tailwindcss-original-wordmark.svg" height="40" width="52" alt="tailwindcss logo"  />
+Other commands: `npm run build`, `npm start`, `npm run lint` and `npm run type-check`.
+
+`scripts/seed.ts` fills the services and standards collections. **It deletes what is
+in them first.** Run it with `npx tsx scripts/seed.ts`.
+
+## Where things are
+
+```
+src/
+  app/
+    (site)/        public pages: home, project, about, contact
+    (auth)/        login
+    admin/         the admin: dashboard, project, content, contact
+    api/           JSON endpoints used by the forms
+  components/
+    flags/         signal flags, still and waving
+    motion/        page transition, link and picture reveal
+    layout/        header and footer
+    ui/            fields, theme toggle, toasts
+    home/ projects/ about/ contact/ admin/    one folder per area
+  server/          server only: database, models, queries, mail, auth
+  lib/             shared helpers: flags, skills, dates, text, validation
+  types/
+scripts/           one-off scripts
+docs/              design guide
+```
+
+Public pages refresh from the database at most once a minute.

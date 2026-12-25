@@ -1,0 +1,73 @@
+.cell {
+  position: relative;
+  aspect-ratio: 1;
+  /* Flags rise into an open top, so a rippling flag is never cropped */
+  clip-path: inset(-10% 0 0 0);
+}
+
+/* A flag still on its way up must not become the browser's scroll anchor */
+.cell,
+.cell * {
+  overflow-anchor: none;
+}
+
+/* Keep the headline and its buttons on the first screen of short laptops */
+@media (min-width: 1024px) {
+  .cell {
+    aspect-ratio: auto;
+    height: clamp(9rem, (100svh - 27rem) / 2, min(100vw, 120rem) / 6);
+  }
+
+  /* The square is now wider than tall, so zoom less and hold the top of the head */
+  .cell .photo {
+    object-position: 50% 0;
+    transform: scale(1.45);
+    transform-origin: 51% 6%;
+  }
+}
+
+.hoist {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  overflow-clip-margin: 1rem;
+  animation: hoist 800ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--n) * 60ms);
+}
+
+/* One gust crosses the wall as the last flag arrives */
+.hoist :global(.flag-gust .flag-strip) {
+  animation-delay: calc(900ms + var(--n) * 70ms + var(--i) * 22ms);
+}
+
+/* The zoomed photo stays in its square; only flags may spill when they ripple */
+.frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.photo {
+  object-fit: cover;
+  transform: scale(1.75);
+  transform-origin: 51% 14%;
+}
+
+@keyframes hoist {
+  from {
+    transform: translateY(102%);
+  }
+}
+
+/* Lies over the flag so a tap or the keyboard can pick it */
+.read {
+  position: absolute;
+  inset: 0;
+  cursor: help;
+}
+
+.read:focus-visible {
+  outline: 4px solid #0d2149;
+  outline-offset: -4px;
+  box-shadow: inset 0 0 0 8px #fff;
+}

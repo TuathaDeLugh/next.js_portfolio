@@ -1,0 +1,203 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --ground: 230 238 242;
+    --surface: 255 255 255;
+    --line: 188 203 214;
+    --ink: 13 33 73;
+    --soft: 62 80 119;
+    --action: 18 72 168;
+    --on-action: 255 255 255;
+    --danger: 176 26 42;
+    color-scheme: light;
+  }
+
+  .dark {
+    --ground: 11 25 54;
+    --surface: 21 39 79;
+    --line: 53 76 124;
+    --ink: 238 244 248;
+    --soft: 172 188 215;
+    --action: 255 201 31;
+    --on-action: 13 33 73;
+    --danger: 255 148 152;
+    color-scheme: dark;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    scroll-padding-top: 5rem;
+  }
+
+  body {
+    @apply bg-ground font-sans text-body text-ink antialiased;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    @apply bg-flag-yellow text-flag-navy;
+  }
+
+  :focus-visible {
+    outline: 3px solid rgb(var(--action));
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  /* Page gutter and maximum width */
+  .wrap {
+    @apply mx-auto w-full max-w-page px-5 sm:px-8 lg:px-12;
+  }
+
+  /* Hull lettering: the wide, heavy cut used for every heading */
+  .hull {
+    font-stretch: 118%;
+    @apply font-bold;
+  }
+
+  .link {
+    @apply font-medium text-ink underline decoration-action decoration-2 underline-offset-4;
+    transition: text-decoration-thickness 150ms;
+  }
+  .link:hover {
+    text-decoration-thickness: 4px;
+  }
+
+  /* Buttons are cut like a swallowtail flag. The shape sits on ::before so the
+     focus outline is not clipped with it. */
+  .btn {
+    @apply relative isolate inline-flex min-h-12 cursor-pointer select-none items-center justify-center py-3 pl-6 pr-11 text-body font-semibold leading-tight;
+    touch-action: manipulation;
+  }
+  .btn::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 1rem) 50%, 100% 100%, 0 100%);
+    transition: clip-path 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    background: var(--btn-bg);
+  }
+  .btn:active::before {
+    clip-path: polygon(0 0, 100% 0, calc(100% - 0.35rem) 50%, 100% 100%, 0 100%);
+  }
+  .btn:is(:disabled, [aria-disabled="true"]) {
+    @apply cursor-not-allowed opacity-60;
+  }
+  .btn-primary {
+    --btn-bg: rgb(var(--action));
+    @apply text-on-action;
+  }
+  .btn-secondary {
+    --btn-bg: rgb(var(--ink) / 0.12);
+    @apply text-ink;
+  }
+  @media (hover: hover) {
+    .btn:hover:not(:disabled, [aria-disabled="true"])::before {
+      clip-path: polygon(0 0, 100% 0, calc(100% - 0.35rem) 50%, 100% 100%, 0 100%);
+    }
+    .btn-secondary:hover {
+      --btn-bg: rgb(var(--ink) / 0.2);
+    }
+  }
+
+  /* Form fields */
+  .field {
+    @apply block min-h-12 w-full rounded-none border-0 border-b-2 border-ink/50 bg-surface px-4 py-3 text-body text-ink;
+    transition: border-color 150ms;
+  }
+  .field::placeholder {
+    @apply text-soft opacity-100;
+  }
+  .field:hover {
+    @apply border-ink;
+  }
+  .field:focus-visible {
+    @apply border-action;
+    outline-offset: 0;
+  }
+  .field[aria-invalid="true"] {
+    @apply border-danger;
+  }
+
+  /* Project write-ups authored in the admin editor */
+  .rich {
+    @apply max-w-text text-body;
+  }
+  .rich > * + * {
+    margin-top: 1em;
+  }
+  .rich :is(h1, h2, h3, h4) {
+    @apply hull text-heading;
+    margin-top: 1.6em;
+  }
+  .rich > :first-child {
+    margin-top: 0;
+  }
+  .rich :is(ul, ol) {
+    @apply space-y-2 pl-5;
+  }
+  .rich ul {
+    list-style: square;
+  }
+  .rich ol {
+    list-style: decimal;
+  }
+  .rich li::marker {
+    color: rgb(var(--action));
+  }
+  .rich a {
+    @apply link;
+    overflow-wrap: anywhere;
+  }
+  .rich :is(pre, blockquote) {
+    @apply overflow-x-auto bg-surface p-4;
+  }
+}
+
+/* A flag in the wind: each vertical strip rides the same wave a little later,
+   and the amplitude (--amp) grows away from the pole. */
+@keyframes flag-wave {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  25% {
+    transform: translateY(calc(var(--amp) * -1));
+  }
+  75% {
+    transform: translateY(var(--amp));
+  }
+}
+.flag-waving .flag-strip {
+  animation: flag-wave 900ms linear infinite;
+  animation-delay: calc(var(--i) * 35ms);
+}
+.flag-gust .flag-strip {
+  animation: flag-wave 900ms ease-in-out 1;
+  animation-delay: calc(var(--i) * 22ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}

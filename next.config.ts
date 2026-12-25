@@ -10,15 +10,19 @@ const nextConfig: NextConfig = {
   turbopack: {},
   images: {
     remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "bucket.umangsailor.com",
-      },
-      {
-        protocol: "http",
-        hostname: "bucket.umangsailor.com",
-      },
+      { protocol: "https", hostname: "bucket.umangsailor.com" },
+      { protocol: "http", hostname: "bucket.umangsailor.com" },
     ],
+  },
+  async redirects() {
+    return [
+      // The dashboard used to live at a misspelt address
+      {
+        source: "/admin/dashbord",
+        destination: "/admin/dashboard",
+        permanent: true,
+      },
+    ];
   },
 };
 
