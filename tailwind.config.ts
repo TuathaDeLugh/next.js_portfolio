@@ -17,32 +17,23 @@ const config: Config = {
         action: token("action"),
         "on-action": token("on-action"),
         danger: token("danger"),
-        // Fixed: signal flag colours never change with the theme
-        flag: {
-          blue: "#1248A8",
-          yellow: "#FFC91F",
-          red: "#CF2233",
-          navy: "#0D2149",
-        },
+        // Fixed: the large green areas look the same in both themes
+        brand: { DEFAULT: "#17483A", soft: "#C9DDD4" },
       },
       fontFamily: {
-        sans: ["var(--font-archivo)", "Arial", "sans-serif"],
+        sans: ["var(--font-schibsted)", "Arial", "sans-serif"],
       },
       fontSize: {
-        display: [
-          "clamp(2.25rem, 1.35rem + 3.4vw, 4.75rem)",
-          { lineHeight: "1.02", letterSpacing: "-0.025em" },
-        ],
         title: [
-          "clamp(2rem, 1.35rem + 2.6vw, 3.75rem)",
-          { lineHeight: "1.06", letterSpacing: "-0.02em" },
+          "clamp(2.125rem, 1.5rem + 2.5vw, 3.75rem)",
+          { lineHeight: "1.06", letterSpacing: "-0.03em" },
         ],
         heading: [
           "clamp(1.375rem, 1.2rem + 0.8vw, 1.875rem)",
-          { lineHeight: "1.2", letterSpacing: "-0.01em" },
+          { lineHeight: "1.2", letterSpacing: "-0.018em" },
         ],
         lead: [
-          "clamp(1.125rem, 1.05rem + 0.4vw, 1.375rem)",
+          "clamp(1.125rem, 1.05rem + 0.4vw, 1.3125rem)",
           { lineHeight: "1.5" },
         ],
         body: ["1.0625rem", { lineHeight: "1.6" }],

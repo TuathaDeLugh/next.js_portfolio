@@ -22,7 +22,7 @@ export default function PageHeader({
             {back.label}
           </Link>
         )}
-        <h1 className="hull text-heading">{title}</h1>
+        <h1 className="heading text-heading">{title}</h1>
         {description && <p className="mt-1 text-soft">{description}</p>}
       </div>
       {children && <div className="flex flex-wrap gap-3">{children}</div>}

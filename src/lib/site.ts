@@ -24,10 +24,9 @@ export const social = [
   },
 ] as const;
 
-/** Each page flies one flag: in the menu and across the page transition. */
 export const nav = [
-  { label: "Home", href: "/", flag: "U" },
-  { label: "Projects", href: "/project", flag: "P" },
-  { label: "About", href: "/about", flag: "A" },
-  { label: "Contact", href: "/contact", flag: "K" },
+  { label: "Home", href: "/" },
+  { label: "Projects", href: "/project" },
+  { label: "About", href: "/about" },
+  { label: "Contact", href: "/contact" },
 ] as const;

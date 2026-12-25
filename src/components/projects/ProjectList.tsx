@@ -1,26 +1,20 @@
 import { IProject } from "@/types";
 import ProjectEntry, { type EntryLayout } from "./ProjectEntry";
 
-/** Rows repeat in this order, however many projects there are. */
-const ROWS: EntryLayout[][] = [
-  ["wide"],
-  ["large", "small"],
-  ["side"],
-  ["small", "large"],
-];
-
+/** Uneven pairs that swap sides on every row. One left over gets the full width. */
 function toRows(projects: IProject[]) {
   const rows: { project: IProject; layout: EntryLayout }[][] = [];
-  for (let next = 0; next < projects.length; ) {
-    let layouts = ROWS[rows.length % ROWS.length];
-    // A pair with one project left over borrows the row after it
-    if (layouts.length > projects.length - next) {
-      layouts = ROWS[(rows.length + 1) % ROWS.length];
-    }
+  for (let i = 0; i < projects.length; i += 2) {
+    const [first, second] = projects.slice(i, i + 2);
+    const flip = rows.length % 2 === 1;
     rows.push(
-      layouts.map((layout, i) => ({ project: projects[next + i], layout }))
+      second
+        ? [
+            { project: first, layout: flip ? "small" : "large" },
+            { project: second, layout: flip ? "large" : "small" },
+          ]
+        : [{ project: first, layout: "wide" }],
     );
-    next += layouts.length;
   }
   return rows;
 }
@@ -38,7 +32,11 @@ export default function ProjectList({ projects }: { projects: IProject[] }) {
           }
         >
           {row.map((entry) => (
-            <ProjectEntry key={entry.project._id} {...entry} preload={i === 0} />
+            <ProjectEntry
+              key={entry.project._id}
+              {...entry}
+              preload={i === 0}
+            />
           ))}
         </div>
       ))}

@@ -4,26 +4,26 @@
 
 @layer base {
   :root {
-    --ground: 230 238 242;
+    --ground: 244 246 245;
     --surface: 255 255 255;
-    --line: 188 203 214;
-    --ink: 13 33 73;
-    --soft: 62 80 119;
-    --action: 18 72 168;
+    --line: 203 212 207;
+    --ink: 20 32 27;
+    --soft: 74 90 83;
+    --action: 23 72 58;
     --on-action: 255 255 255;
-    --danger: 176 26 42;
+    --danger: 170 32 32;
     color-scheme: light;
   }
 
   .dark {
-    --ground: 11 25 54;
-    --surface: 21 39 79;
-    --line: 53 76 124;
-    --ink: 238 244 248;
-    --soft: 172 188 215;
-    --action: 255 201 31;
-    --on-action: 13 33 73;
-    --danger: 255 148 152;
+    --ground: 14 23 19;
+    --surface: 23 35 30;
+    --line: 53 72 63;
+    --ink: 236 242 239;
+    --soft: 164 181 173;
+    --action: 146 211 183;
+    --on-action: 14 30 23;
+    --danger: 255 152 146;
     color-scheme: dark;
   }
 
@@ -49,12 +49,18 @@
   }
 
   ::selection {
-    @apply bg-flag-yellow text-flag-navy;
+    @apply bg-brand text-white;
   }
 
   :focus-visible {
     outline: 3px solid rgb(var(--action));
     outline-offset: 3px;
+  }
+
+  /* On the green areas the usual outline would disappear */
+  .bg-brand,
+  .bg-brand :focus-visible {
+    outline-color: #fff;
   }
 }
 
@@ -64,61 +70,57 @@
     @apply mx-auto w-full max-w-page px-5 sm:px-8 lg:px-12;
   }
 
-  /* Hull lettering: the wide, heavy cut used for every heading */
-  .hull {
-    font-stretch: 118%;
-    @apply font-bold;
+  .heading {
+    @apply font-semibold;
   }
 
   .link {
-    @apply font-medium text-ink underline decoration-action decoration-2 underline-offset-4;
+    @apply font-medium underline decoration-current decoration-1 underline-offset-4;
     transition: text-decoration-thickness 150ms;
   }
   .link:hover {
-    text-decoration-thickness: 4px;
+    text-decoration-thickness: 2px;
   }
 
-  /* Buttons are cut like a swallowtail flag. The shape sits on ::before so the
-     focus outline is not clipped with it. */
   .btn {
-    @apply relative isolate inline-flex min-h-12 cursor-pointer select-none items-center justify-center py-3 pl-6 pr-11 text-body font-semibold leading-tight;
+    @apply inline-flex min-h-12 cursor-pointer select-none items-center justify-center rounded border border-transparent px-6 py-3 text-body font-semibold leading-tight;
     touch-action: manipulation;
+    transition:
+      background-color 150ms,
+      border-color 150ms,
+      transform 150ms;
   }
-  .btn::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    clip-path: polygon(0 0, 100% 0, calc(100% - 1rem) 50%, 100% 100%, 0 100%);
-    transition: clip-path 260ms cubic-bezier(0.22, 1, 0.36, 1);
-    background: var(--btn-bg);
-  }
-  .btn:active::before {
-    clip-path: polygon(0 0, 100% 0, calc(100% - 0.35rem) 50%, 100% 100%, 0 100%);
+  .btn:active {
+    transform: scale(0.98);
   }
   .btn:is(:disabled, [aria-disabled="true"]) {
     @apply cursor-not-allowed opacity-60;
   }
   .btn-primary {
-    --btn-bg: rgb(var(--action));
-    @apply text-on-action;
+    @apply bg-action text-on-action;
   }
   .btn-secondary {
-    --btn-bg: rgb(var(--ink) / 0.12);
-    @apply text-ink;
+    @apply border-ink/40 text-ink;
+  }
+  /* For the green areas */
+  .btn-white {
+    @apply bg-white text-brand;
   }
   @media (hover: hover) {
-    .btn:hover:not(:disabled, [aria-disabled="true"])::before {
-      clip-path: polygon(0 0, 100% 0, calc(100% - 0.35rem) 50%, 100% 100%, 0 100%);
+    .btn-primary:hover {
+      background: color-mix(in srgb, rgb(var(--action)) 86%, rgb(var(--ink)));
     }
     .btn-secondary:hover {
-      --btn-bg: rgb(var(--ink) / 0.2);
+      @apply border-ink bg-ink/5;
+    }
+    .btn-white:hover {
+      @apply bg-brand-soft;
     }
   }
 
   /* Form fields */
   .field {
-    @apply block min-h-12 w-full rounded-none border-0 border-b-2 border-ink/50 bg-surface px-4 py-3 text-body text-ink;
+    @apply block min-h-12 w-full rounded border border-ink/50 bg-surface px-4 py-3 text-body text-ink;
     transition: border-color 150ms;
   }
   .field::placeholder {
@@ -129,6 +131,7 @@
   }
   .field:focus-visible {
     @apply border-action;
+    outline-width: 2px;
     outline-offset: 0;
   }
   .field[aria-invalid="true"] {
@@ -143,7 +146,7 @@
     margin-top: 1em;
   }
   .rich :is(h1, h2, h3, h4) {
-    @apply hull text-heading;
+    @apply heading text-heading;
     margin-top: 1.6em;
   }
   .rich > :first-child {
@@ -153,7 +156,7 @@
     @apply space-y-2 pl-5;
   }
   .rich ul {
-    list-style: square;
+    list-style: disc;
   }
   .rich ol {
     list-style: decimal;
@@ -170,27 +173,94 @@
   }
 }
 
-/* A flag in the wind: each vertical strip rides the same wave a little later,
-   and the amplitude (--amp) grows away from the pole. */
-@keyframes flag-wave {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  25% {
-    transform: translateY(calc(var(--amp) * -1));
-  }
-  75% {
-    transform: translateY(var(--amp));
+/* Tied to the scroll position, so nothing plays by itself. Browsers without
+   scroll timelines show the finished state. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    /* Pictures open upwards as they come into view */
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+    }
+    /* The line above a section draws itself from the left */
+    .rule::before {
+      animation: draw linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 35%;
+    }
   }
 }
-.flag-waving .flag-strip {
-  animation: flag-wave 900ms linear infinite;
-  animation-delay: calc(var(--i) * 35ms);
+@keyframes reveal {
+  from {
+    clip-path: inset(22% 9% 0 9%);
+  }
+  to {
+    clip-path: inset(0);
+  }
 }
-.flag-gust .flag-strip {
-  animation: flag-wave 900ms ease-in-out 1;
-  animation-delay: calc(var(--i) * 22ms);
+/* The tick on "Message sent" */
+.tick {
+  stroke-dasharray: 1;
+  animation: tick 400ms 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes tick {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+.rule {
+  position: relative;
+}
+.rule::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: rgb(var(--ink));
+  transform-origin: left;
+}
+
+/* Page changes: a quick crossfade, while a project's picture travels to its
+   place on the next page. The header stays still. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(site-header) {
+  animation: none;
+  z-index: 10;
+}
+::view-transition-old(site-header) {
+  display: none;
+}
+::view-transition-new(site-header) {
+  animation: none;
+}
+::view-transition-old(.page) {
+  animation: 140ms ease-out both fade reverse;
+}
+::view-transition-new(.page) {
+  animation: 240ms ease-out 100ms both fade;
+}
+::view-transition-group(.picture) {
+  animation-duration: 480ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-old(.picture),
+::view-transition-new(.picture) {
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -199,5 +269,10 @@
   *::after {
     animation: none !important;
     transition-duration: 0.01ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }

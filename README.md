@@ -1,8 +1,8 @@
 # Umang Sailor's portfolio
 
-A portfolio with its own admin, built with Next.js 16, React 19, Tailwind CSS, GSAP
-and MongoDB. The design is based on the signal flags ships use to spell words; see
-[docs/design.md](docs/design.md) before changing how anything looks.
+A portfolio with its own admin, built with Next.js 16, React 19, Tailwind CSS and
+MongoDB. Colours, type, motion and wording rules are in
+[docs/design.md](docs/design.md).
 
 ## Run it
 
@@ -37,13 +37,11 @@ src/
     admin/         the admin: dashboard, project, content, contact
     api/           JSON endpoints used by the forms
   components/
-    flags/         signal flags, still and waving
-    motion/        page transition, link and picture reveal
     layout/        header and footer
     ui/            fields, theme toggle, toasts
     home/ projects/ about/ contact/ admin/    one folder per area
   server/          server only: database, models, queries, mail, auth
-  lib/             shared helpers: flags, skills, dates, text, validation
+  lib/             shared helpers: skills, dates, text, validation
   types/
 scripts/           one-off scripts
 docs/              design guide

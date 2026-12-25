@@ -4,30 +4,34 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
-import { FiExternalLink, FiLogOut, FiMenu, FiX } from "react-icons/fi";
-import Flag from "@/components/flags/Flag";
+import {
+  FiExternalLink,
+  FiFileText,
+  FiFolder,
+  FiGrid,
+  FiLogOut,
+  FiMail,
+  FiMenu,
+  FiX,
+} from "react-icons/fi";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 
 const items = [
-  { label: "Dashboard", href: "/admin/dashboard", flag: "D" },
-  { label: "Projects", href: "/admin/project", flag: "P" },
-  { label: "Content", href: "/admin/content", flag: "C" },
-  { label: "Messages", href: "/admin/contact", flag: "M" },
+  { label: "Dashboard", href: "/admin/dashboard", Icon: FiGrid },
+  { label: "Projects", href: "/admin/project", Icon: FiFolder },
+  { label: "Content", href: "/admin/content", Icon: FiFileText },
+  { label: "Messages", href: "/admin/contact", Icon: FiMail },
 ] as const;
 
 const rowClass =
-  "flex min-h-12 w-full cursor-pointer items-center gap-4 px-3 text-left font-medium hover:bg-ink/10";
+  "flex min-h-12 w-full cursor-pointer items-center gap-4 rounded px-3 text-left font-medium hover:bg-ink/10";
 
 function Brand() {
   return (
     <Link
       href="/admin/dashboard"
-      className="flex min-h-11 items-center gap-3 font-semibold"
+      className="heading flex min-h-11 items-center text-lead tracking-tight"
     >
-      <span className="flex">
-        <Flag letter="U" className="size-7" />
-        <Flag letter="S" className="size-7" />
-      </span>
       Admin
     </Link>
   );
@@ -39,7 +43,7 @@ function Menu({ onNavigate }: { onNavigate?: () => void }) {
     <>
       <nav aria-label="Admin">
         <ul className="space-y-1">
-          {items.map(({ label, href, flag }) => {
+          {items.map(({ label, href, Icon }) => {
             const current = pathname === href || pathname.startsWith(`${href}/`);
             return (
               <li key={href}>
@@ -47,9 +51,9 @@ function Menu({ onNavigate }: { onNavigate?: () => void }) {
                   href={href}
                   onClick={onNavigate}
                   aria-current={current ? "page" : undefined}
-                  className={`${rowClass} aria-[current=page]:bg-ink aria-[current=page]:text-ground`}
+                  className={`${rowClass} aria-[current=page]:bg-brand aria-[current=page]:text-white`}
                 >
-                  <Flag letter={flag} className="size-6" />
+                  <Icon size={20} className="mx-0.5" aria-hidden />
                   {label}
                 </Link>
               </li>

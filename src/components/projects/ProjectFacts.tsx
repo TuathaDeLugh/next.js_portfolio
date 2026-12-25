@@ -1,6 +1,5 @@
 import { Fragment } from "react";
 import { formatYear } from "@/lib/dates";
-import { FLAGS, flagFor } from "@/lib/flags";
 import { parseTechnologies } from "@/lib/skills";
 import { IProject } from "@/types";
 
@@ -21,7 +20,7 @@ const readableUrl = (url: string) =>
       </Fragment>
     ));
 
-/** Built with, year, addresses, and which flag the project flies. */
+/** Built with, year and addresses. */
 export default function ProjectFacts({
   project,
   links,
@@ -31,7 +30,6 @@ export default function ProjectFacts({
 }) {
   const technologies = parseTechnologies(project.technology);
   const year = formatYear(project.createdAt);
-  const letter = flagFor(project.title);
 
   return (
     <dl className="space-y-6 [&_dt]:font-semibold [&_dd]:text-soft">
@@ -64,12 +62,6 @@ export default function ProjectFacts({
           ))}
         </div>
       )}
-      <div>
-        <dt>Flag</dt>
-        <dd>
-          {FLAGS[letter].name}, which spells {letter}
-        </dd>
-      </div>
     </dl>
   );
 }

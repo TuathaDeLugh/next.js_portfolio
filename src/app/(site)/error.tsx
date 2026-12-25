@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import SignalPage from "@/components/contact/SignalPage";
-import { FLAGS } from "@/lib/flags";
+import StatusPage from "@/components/layout/StatusPage";
 import { site } from "@/lib/site";
 
 interface ErrorPageProps {
@@ -14,16 +13,12 @@ export default function ErrorPage({ error, retry }: ErrorPageProps) {
   useEffect(() => console.error(error), [error]);
 
   return (
-    <SignalPage
-      letter="D"
+    <StatusPage
       title="This page didn’t load"
-      className="min-h-[calc(100svh-4rem)]"
+      className="min-h-[calc(100svh-9rem)]"
     >
-      <p className="mt-6 max-w-text text-lead">
+      <p className="mt-6 max-w-text text-lead text-soft">
         Something went wrong on my side. Trying again often fixes it.
-      </p>
-      <p className="mt-4 max-w-text text-soft">
-        The flag is D. On a ship it means “{FLAGS.D.meaning}”
       </p>
       <div className="mt-9 flex flex-wrap items-center gap-x-8 gap-y-4">
         <button
@@ -37,6 +32,6 @@ export default function ErrorPage({ error, retry }: ErrorPageProps) {
           Tell me it’s broken
         </a>
       </div>
-    </SignalPage>
+    </StatusPage>
   );
 }

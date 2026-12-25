@@ -1,0 +1,44 @@
+.list {
+  display: grid;
+  gap: 4rem;
+}
+
+.text {
+  margin-top: 1.25rem;
+}
+
+.frame {
+  display: block;
+}
+
+@media (min-width: 1024px) {
+  .list {
+    --frame: clamp(24rem, 100svh - 9rem, 38rem);
+    grid-template-columns: 5fr 7fr;
+    /* The extra height is how long each project holds still */
+    grid-auto-rows: calc(var(--frame) + 30svh);
+    gap: 0 4rem;
+  }
+
+  /* Reaches from its own row to the last, which is what lets it stay put
+     while later pictures cover it */
+  .picture {
+    grid-column: 2;
+  }
+  /* One row tall, so the text leaves with its own project */
+  .cell {
+    grid-column: 1;
+  }
+  .frame,
+  .text {
+    position: sticky;
+    top: 6.5rem;
+    height: var(--frame);
+  }
+  .text {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    margin: 0;
+  }
+}

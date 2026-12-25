@@ -1,22 +1,21 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo } from "next/font/google";
+import { Schibsted_Grotesk } from "next/font/google";
 import "./globals.css";
 import { SessionProvider } from "@/components/Providers";
 import { ThemeScript, ThemeSync } from "@/components/ui/ThemeToggle";
 import Toasts from "@/components/ui/Toasts";
 import { site } from "@/lib/site";
 
-const archivo = Archivo({
+const schibsted = Schibsted_Grotesk({
   subsets: ["latin"],
-  axes: ["wdth"],
-  variable: "--font-archivo",
+  variable: "--font-schibsted",
   display: "swap",
 });
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#E6EEF2" },
-    { media: "(prefers-color-scheme: dark)", color: "#0B1936" },
+    { media: "(prefers-color-scheme: light)", color: "#F4F6F5" },
+    { media: "(prefers-color-scheme: dark)", color: "#0E1713" },
   ],
   viewportFit: "cover",
 };
@@ -37,7 +36,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={archivo.variable} suppressHydrationWarning>
+    <html lang="en" className={schibsted.variable} suppressHydrationWarning>
       <head>
         <ThemeScript />
       </head>

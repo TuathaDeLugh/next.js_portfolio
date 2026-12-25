@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FiMenu, FiX } from "react-icons/fi";
-import Flag from "@/components/flags/Flag";
-import TransitionLink from "@/components/motion/TransitionLink";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import { nav, site } from "@/lib/site";
 
@@ -14,11 +13,13 @@ export default function Header() {
   const isCurrent = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href);
 
-  // The new page is in place behind the transition, so the menu can go
   useEffect(() => menu.current?.close(), [pathname]);
 
   return (
-    <header className="sticky top-0 z-40 bg-ground">
+    <header
+      className="sticky top-0 z-40 bg-ground"
+      style={{ viewTransitionName: "site-header" }}
+    >
       <a
         href="#main"
         className="btn btn-primary !absolute left-5 top-2 z-10 -translate-y-20 focus:translate-y-0"
@@ -26,20 +27,13 @@ export default function Header() {
         Skip to content
       </a>
       <div className="wrap flex h-16 items-center justify-between gap-6">
-        <TransitionLink
-          href="/"
-          className="flex items-center gap-3 text-body font-semibold"
-        >
-          <span className="flex">
-            <Flag letter="U" className="size-7" />
-            <Flag letter="S" className="size-7" />
-          </span>
+        <Link href="/" className="heading py-2 text-lead tracking-tight">
           {site.name}
-        </TransitionLink>
+        </Link>
 
         <nav aria-label="Main" className="hidden items-center gap-8 md:flex">
           {nav.slice(1).map(({ label, href }) => (
-            <TransitionLink
+            <Link
               key={href}
               href={href}
               aria-current={isCurrent(href) ? "page" : undefined}
@@ -48,9 +42,9 @@ export default function Header() {
               {label}
               <span
                 aria-hidden
-                className="absolute inset-x-0 bottom-2 h-[3px] origin-left scale-x-0 bg-action transition-transform duration-300 ease-out group-hover:scale-x-100 group-aria-[current=page]:scale-x-100"
+                className="absolute inset-x-0 bottom-2 h-[2px] origin-left scale-x-0 bg-action transition-transform duration-300 ease-out group-hover:scale-x-100 group-aria-[current=page]:scale-x-100"
               />
-            </TransitionLink>
+            </Link>
           ))}
           <a
             href={site.resume}
@@ -61,7 +55,7 @@ export default function Header() {
             Résumé
             <span
               aria-hidden
-              className="absolute inset-x-0 bottom-2 h-[3px] origin-left scale-x-0 bg-action transition-transform duration-300 ease-out group-hover:scale-x-100"
+              className="absolute inset-x-0 bottom-2 h-[2px] origin-left scale-x-0 bg-action transition-transform duration-300 ease-out group-hover:scale-x-100"
             />
           </a>
           <ThemeToggle className="-mr-3" />
@@ -88,7 +82,9 @@ export default function Header() {
       >
         <div className="flex min-h-full flex-col px-5 pb-8">
           <div className="flex h-16 items-center justify-between">
-            <span className="font-semibold">{site.name}</span>
+            <span className="heading text-lead tracking-tight">
+              {site.name}
+            </span>
             <button
               type="button"
               aria-label="Close menu"
@@ -99,20 +95,16 @@ export default function Header() {
             </button>
           </div>
           <nav aria-label="Mobile" className="mt-4 flex flex-col">
-            {nav.map(({ label, href, flag }) => (
-              <TransitionLink
+            {nav.map(({ label, href }) => (
+              <Link
                 key={href}
                 href={href}
                 aria-current={isCurrent(href) ? "page" : undefined}
-                onClick={() => {
-                  // A modal dialog sits above the transition flag, so close first
-                  menu.current?.close();
-                }}
-                className="hull flex items-center gap-5 py-3 text-title aria-[current=page]:underline aria-[current=page]:decoration-action aria-[current=page]:decoration-4 aria-[current=page]:underline-offset-8"
+                onClick={() => menu.current?.close()}
+                className="heading border-b border-line py-4 text-title aria-[current=page]:text-action aria-[current=page]:underline aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-8"
               >
-                <Flag letter={flag} className="size-14" />
                 {label}
-              </TransitionLink>
+              </Link>
             ))}
           </nav>
           <div className="mt-auto flex flex-wrap gap-x-6 gap-y-3 pt-8">

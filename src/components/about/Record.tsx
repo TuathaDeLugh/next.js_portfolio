@@ -7,7 +7,7 @@ interface RecordProps {
 export function RecordList({ heading, children }: RecordProps) {
   return (
     <section>
-      <h2 className="hull text-heading">{heading}</h2>
+      <h2 className="heading text-heading">{heading}</h2>
       <dl className="mt-6 border-b border-line">{children}</dl>
     </section>
   );

@@ -9,17 +9,17 @@ export default function Toasts() {
       toastOptions={{
         duration: 4000,
         style: {
-          background: "#0D2149",
+          background: "#14201B",
           color: "#fff",
-          borderRadius: 0,
+          borderRadius: 4,
           padding: "0.75rem 1rem",
           maxWidth: "28rem",
         },
-        success: { iconTheme: { primary: "#FFC91F", secondary: "#0D2149" } },
+        success: { iconTheme: { primary: "#92D3B7", secondary: "#14201B" } },
         // Failures need time to be read
         error: {
           duration: 12000,
-          iconTheme: { primary: "#CF2233", secondary: "#fff" },
+          iconTheme: { primary: "#E0524A", secondary: "#fff" },
         },
       }}
     />

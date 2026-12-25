@@ -1,6 +1,6 @@
 import { isHtml, tidyRichText } from "@/lib/text";
 
-/** On wide screens headings sit in the flag's column, beside their text. */
+/** On wide screens headings sit in a column of their own, beside their text. */
 const SIDE_HEADINGS = [
   "xl:grid xl:max-w-none xl:grid-cols-[repeat(9,minmax(0,1fr))] xl:items-baseline xl:gap-x-8 xl:gap-y-4",
   "xl:[&>*]:col-start-4 xl:[&>*]:col-end-[-1] xl:[&>*]:mt-0 xl:[&>*]:max-w-text",

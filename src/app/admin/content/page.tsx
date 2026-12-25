@@ -54,7 +54,7 @@ function Section({
     <section aria-labelledby={id}>
       <div className="mb-5 flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 id={id} className="hull text-lead">
+          <h2 id={id} className="heading text-lead">
             {title}
           </h2>
           <p className="text-soft">{description}</p>
