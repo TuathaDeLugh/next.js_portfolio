@@ -4,6 +4,7 @@ import {
   BufferGeometry,
   CustomBlending,
   DoubleSide,
+  Group,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
@@ -15,7 +16,9 @@ import {
   Vector3,
   Vector4,
 } from 'three';
-import { type Air, clamp, COMMON, createRandom, LIGHT, type Part } from './kit';
+import { type Air, clamp, COMMON, createRandom, LIGHT, type Part, smooth } from './kit';
+import { GIANT, LEAVES as PRINTS, outside, YAW } from './places';
+import { floorAt } from './plants/floor';
 
 /** Light that's added to the picture can't be painted over by air(), so it has to step back from the words by itself. 0 to 1. */
 const HUSH = /* glsl */ `
@@ -49,36 +52,309 @@ const freed = (geometry: BufferGeometry, material: ShaderMaterial) => () => {
   material.dispose();
 };
 
-/** Pollen and dust in the light by day, fireflies over the trees at night. They fill a box that goes wherever the eye goes. */
-export function createMotes(air: Air, small: boolean): Part {
-  const count = small ? 170 : 340;
-  const random = createRandom(71);
-  const at = new Float32Array(count * 3);
-  const own = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) {
-    at.set([random(), random(), random()], i * 3);
-    // Half are fireflies. Then its own rhythm, and its size.
-    own.set([i % 2, random(), random()], i * 3);
+/** Seconds from one call of a firefly to its next. */
+const CALL = 4.4;
+/** A firefly calls with two flashes and then waits in the dark for an answer, as some kinds of Photinus do. `since` is in seconds. 0 to 1. */
+export const flashes = (since: number) => {
+  const s = ((since % CALL) + CALL) % CALL;
+  const one = (t: number) => smooth(0, 0.1, t) * (1 - smooth(0.2, 0.9, t));
+  return one(s) + one(s - 1.15);
+};
+const FLASHES = /* glsl */ `
+float flash(float t) { return smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(0.2, 0.9, t)); }
+float flashes(float since) { float s = mod(since, ${CALL.toFixed(1)}); return flash(s) + flash(s - 1.15); }`;
+
+/** Nothing small may hang in front of a picture on a leaf. 0 there, and 1 everywhere else. */
+const BESIDE = /* glsl */ `
+const vec3 PRINTS[${PRINTS.length}] = vec3[${PRINTS.length}](${PRINTS.map(({ x, y, z }) => `vec3(${[x, y, z].map((v) => v.toFixed(3)).join(', ')})`).join(', ')});
+float besidePrints(vec3 w) {
+  float open = 1.0;
+  vec3 look = w - uEye;
+  for (int i = 0; i < ${PRINTS.length}; i++) {
+    vec3 to = PRINTS[i] - uEye;
+    float k = dot(to, look) / max(dot(look, look), 1e-4);
+    if (k > 1.0) open *= smoothstep(1.75, 2.15, distance(uEye + look * k, PRINTS[i]));
   }
+  return open;
+}`;
+
+/** Fireflies that stay near leaves, and light them: the middle of their round, and how far they stray. */
+const LAMPS = [
+  [7.1, 3.8, 49.6, 0.3], [9.6, 2.2, 48.8, 0.35], [9.6, 1.8, 49.4, 0.35], [23.6, 9.2, 45.3, 0.8], [25, 10.8, 53.5, 1], [27.6, 6.4, 52.8, 0.9], [30.8, 4.5, 52.6, 0.8],
+].map(([ahead, right, y, stray]) => ({ ...outside(YAW.home, ahead, right, y), stray }));
+
+/** Hollows in the ground at the foot of the shaft, where the water stands. Each is the lowest spot near where the picture wants it. */
+const POOLS = [
+  [GIANT.yaw, 6.5, 0.5], [GIANT.yaw, 7.4, -2.5], [GIANT.yaw, 6.6, 3], [PRINTS[PRINTS.length - 1].yaw - 0.95, 3.6, 2.1], [PRINTS[PRINTS.length - 1].yaw - 0.95, 6, 4.2],
+].map(([yaw, ahead, right], n) => {
+  let low = { x: 0, z: 0, y: Infinity };
+  const middle = outside(yaw, ahead, right, 0);
+  for (let i = 0; i < 64; i++) {
+    const [x, z] = [middle.x + Math.cos(i * 2.4) * 0.9 * Math.sqrt(i / 64), middle.z + Math.sin(i * 2.4) * 0.9 * Math.sqrt(i / 64)];
+    const y = floorAt(x, z);
+    if (y < low.y) low = { x, y, z };
+  }
+  return { ...low, wait: 2.9 + ((n * 0.618) % 1) * 2.6, start: n * 1.37 };
+});
+/** Seconds a drop takes from its leaf to the water. */
+const FALL = 1.15;
+
+/** Standing water with the rings that drops make in it. */
+function createPools(air: Air): Part {
+  const position: number[] = [];
+  const own: number[] = [];
+  const index: number[] = [];
+  const [around, rings] = [28, 6];
+  POOLS.forEach((pool, n) => {
+    const first = position.length / 3;
+    const level = pool.y + 0.045;
+    for (let r = 0; r <= rings; r++)
+      for (let s = 0; s < around; s++) {
+        const a = (s / around) * Math.PI * 2;
+        const [x, z] = [pool.x + (Math.cos(a) * r * 0.95) / rings, pool.z + (Math.sin(a) * r * 0.95) / rings];
+        position.push(x, level, z);
+        // How deep the water is here, its own number, and where the drop falls in.
+        own.push(level - floorAt(x, z), n, x - pool.x, z - pool.z);
+        if (!r) continue;
+        const [here, next] = [first + r * around + s, first + r * around + ((s + 1) % around)];
+        index.push(here - around, next - around, here, next - around, next, here);
+      }
+  });
   const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(at, 3));
-  geometry.setAttribute('own', new BufferAttribute(own, 3));
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
+  geometry.setAttribute('own', new BufferAttribute(new Float32Array(own), 4));
+  geometry.setIndex(index);
+  const material = new ShaderMaterial({
+    uniforms: { ...air.uniforms, uWait: { value: POOLS.map(({ wait }) => wait) }, uStart: { value: POOLS.map(({ start }) => start) } },
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    vertexShader: /* glsl */ `${COMMON}
+uniform float uWait[${POOLS.length}], uStart[${POOLS.length}];
+attribute vec4 own;
+varying vec3 vWorld;
+varying vec4 vOwn;
+varying float vMist;
+void main() {
+  vWorld = position;
+  int i = int(own.y + 0.5);
+  vOwn = vec4(own.x, mod(uTime - uStart[i], uWait[i]) - ${FALL.toFixed(2)}, own.zw);
+  vMist = mistFor(position, position);
+  gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+}`,
+    fragmentShader: /* glsl */ `${COMMON}${LIGHT}
+varying vec3 vWorld;
+varying vec4 vOwn;
+varying float vMist;
+/** One ring that runs outwards from the drop, and a smaller one behind it. Its height and, in the second number, how steep it is. */
+float ring(float r, float since, float late) {
+  float t = since - late;
+  if (t < 0.0) return 0.0;
+  float x = (r - t * 0.34) / (0.018 + 0.016 * t);
+  return sin(x * 2.4) * exp(-x * x) * exp(-t * 1.9) * smoothstep(0.0, 0.05, t);
+}
+void main() {
+  float ragged = (noise(vWorld.xz * 9.0) - 0.5) * 0.012 + (noise(vWorld.xz * 31.0) - 0.5) * 0.005;
+  float deep = vOwn.x + ragged;
+  float water = smoothstep(0.012, 0.018, deep);
+  vec3 look = normalize(vWorld - uEye);
+  float r = length(vOwn.zw);
+  float wave = ring(r, vOwn.y, 0.0) + 0.6 * ring(r, vOwn.y, 0.16);
+  vec2 slope = vOwn.zw / max(r, 1e-3) * wave * 0.5 + (vec2(noise(vWorld.xz * 5.0 + uTime * 0.13), noise(vWorld.zx * 5.0 - uTime * 0.11)) - 0.5) * 0.03;
+  vec3 n = normalize(vec3(slope.x, 1.0, slope.y));
+  vec3 back = reflect(look, n);
+  // It shows the forest upside down: dark trunks, and pale mist between them.
+  float turn = atan(back.x, back.z) * 26.0;
+  float trunks = smoothstep(0.38, 0.66, noise(vec2(turn, 3.0 + back.y)) * 0.55 + noise(vec2(turn * 2.9, 8.0 - back.y * 3.0)) * 0.45);
+  vec3 mirror = mix(byHeight(uMist, 7.0 + back.y * 26.0), byHeight(uMist, 1.0) * 0.55, trunks * smoothstep(0.95, 0.3, back.y) * 0.9);
+  mirror += byHeight(uBeam, 14.0) * pow(max(0.0, dot(back, uSun)), 14.0) * 0.5;
+  float glance = 0.25 + 0.75 * pow(1.0 - max(0.0, -look.y), 3.0);
+  // Round the water the ground is dark with wet.
+  float wet = smoothstep(-0.004, 0.012, deep);
+  vec3 c = mix(vec3(0.1, 0.085, 0.075), mirror, water * (0.25 + 0.75 * glance));
+  c += byHeight(uBeam, 12.0) * wave * (wave > 0.0 ? 0.9 : 0.4) * water;
+  c = mix(c, c * 0.6, smoothstep(0.005, 0.0, abs(deep - 0.016)) * 0.5);
+  gl_FragColor = vec4(air(c, vMist, vWorld).rgb, mix(wet * 0.45, 0.72 + 0.26 * glance, water) * smoothstep(0.95, 0.75, r) * (1.0 - uInk));
+}`,
+  });
+  const group = new Mesh(geometry, material);
+  group.frustumCulled = false;
+  group.renderOrder = 51;
+  return {
+    group,
+    step({ eye }) {
+      group.visible = eye.y < 14;
+    },
+    dispose: freed(geometry, material),
+  };
+}
+
+const FALLING = 16;
+/** Leaves that come down through the shaft, where there's nothing that they could fall through. They swing from side to side as they sink. */
+function createFalling(air: Air): Part {
+  // Three corners across, so that it can fold along its middle.
+  const geometry = new InstancedBufferGeometry();
+  const at: number[] = [];
+  const index: number[] = [];
+  for (let i = 0; i <= 8; i++)
+    for (let x = 0; x < 3; x++) {
+      at.push(x - 1, i / 8, 0);
+      const here = i * 3 + x;
+      if (i && x) index.push(here - 4, here - 3, here, here - 4, here, here - 1);
+    }
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
+  geometry.setIndex(index);
+  const random = createRandom(301);
+  const spot = new Float32Array(FALLING * 4);
+  const own = new Float32Array(FALLING * 4);
+  for (let i = 0; i < FALLING; i++) {
+    const [turn, out] = [i * 2.39996 + random.between(-0.4, 0.4), random.between(2.4, 5.9)];
+    spot.set([Math.cos(turn) * out, random(), Math.sin(turn) * out, random.between(0.09, 0.17)], i * 4);
+    own.set([random(), random(), random.between(0.42, 0.7), random.between(1.9, 2.9)], i * 4);
+  }
+  geometry.setAttribute('spot', new InstancedBufferAttribute(spot, 4));
+  geometry.setAttribute('own', new InstancedBufferAttribute(own, 4));
+  geometry.instanceCount = FALLING;
+  const material = new ShaderMaterial({
+    uniforms: air.uniforms,
+    transparent: true,
+    side: DoubleSide,
+    vertexShader: /* glsl */ `${COMMON}${HUSH}${BESIDE}
+attribute vec4 spot, own;
+varying vec3 vWorld, vNormalW;
+varying vec2 vAt;
+varying float vMist, vShow, vSeed;
+void main() {
+  float t = uTime, swing = t * own.w + own.x * 6.28;
+  // Down a column of 18 metres that goes along with the eye. Each leaf stays where it is in the world.
+  float high = 18.0, y = uEye.y + mod(spot.y * high - t * own.z - uEye.y, high) - high * 0.5;
+  float way = own.y * 6.28 + t * 0.21;
+  vec3 side = vec3(cos(way), 0.0, sin(way));
+  float s = sin(swing), c = cos(swing);
+  // At the end of each swing it stalls, tips over and slides back.
+  vec3 middle = vec3(spot.x, y - 0.09 * cos(swing * 2.0), spot.z) + side * s * 0.34;
+  vec3 up = normalize(vec3(0.0, 1.0, 0.0) + side * c * 0.95);
+  float spin = own.x * 20.0 + t * 0.9 * (own.y - 0.5);
+  vec3 along = normalize(cross(up, vec3(cos(spin), 0.15, sin(spin)))), across = cross(up, along);
+  float u = position.y * 2.0 - 1.0, size = spot.w;
+  float wide = (1.0 - u * u) * (1.0 - 0.35 * u) * 0.36 + 0.012;
+  // It curls along its length, and its two halves fold up a little.
+  float curl = 0.34 + 0.3 * own.y;
+  vec3 w = middle + (along * u + across * position.x * wide + up * (curl * u * u + abs(position.x) * wide * 0.5)) * size;
+  vNormalW = normalize(up - along * u * curl * 1.6 - across * position.x * 0.45);
+  vWorld = w;
+  vAt = vec2(position.x, u);
+  vSeed = own.y;
+  vMist = mistFor(middle, middle);
+  float away = distance(middle, uEye);
+  vec4 clip = projectionMatrix * viewMatrix * vec4(w, 1.0);
+  vShow = smoothstep(2.6, 3.6, away) * smoothstep(0.06, 0.3, y) * smoothstep(41.0, 38.0, y) * smoothstep(0.5, 0.42, abs(y - uEye.y) / high) * besidePrints(middle) * hushAt(clip);
+  gl_Position = vShow < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : clip;
+}`,
+    fragmentShader: /* glsl */ `${COMMON}${LIGHT}
+varying vec3 vWorld, vNormalW;
+varying vec2 vAt;
+varying float vMist, vShow, vSeed;
+void main() {
+  vec3 n = normalize(vNormalW) * (gl_FrontFacing ? 1.0 : -1.0);
+  vec3 base = mix(vec3(0.72, 0.57, 0.24), vec3(0.58, 0.33, 0.2), smoothstep(0.3, 0.75, vSeed));
+  base = mix(base, vec3(0.5, 0.58, 0.24), smoothstep(0.8, 0.95, vSeed));
+  float blot = noise(vAt * vec2(2.0, 4.0) + vSeed * 40.0);
+  base *= 0.82 + 0.36 * blot;
+  base *= 1.0 - 0.25 * smoothstep(0.55, 1.0, abs(vAt.x)) + 0.22 * smoothstep(0.14, 0.03, abs(vAt.x));
+  base *= 1.0 - 0.1 * smoothstep(0.35, 0.5, abs(fract(vAt.y * 4.0 - abs(vAt.x) * 0.9) - 0.5));
+  gl_FragColor = vec4(air(lit(base, base * 1.5, n, 1.0, 0.85, vWorld), vMist, vWorld).rgb, vShow);
+}`,
+  });
+  const group = new Mesh(geometry, material);
+  group.frustumCulled = false;
+  group.renderOrder = 52;
+  return {
+    group,
+    step({ eye }) {
+      group.visible = eye.y < 49;
+    },
+    dispose: freed(geometry, material),
+  };
+}
+
+/** What a point in the air is. */
+const [DUST, FIRE, GNAT, LAMP, DROP] = [0, 1, 2, 3, 4];
+
+/** Pollen, dust and gnats in the light by day, fireflies over the trees at night. They fill a box that goes wherever the eye goes. */
+export function createMotes(air: Air, small: boolean): Part {
+  const rich = air.quality === 'rich';
+  const count = rich ? 720 : small ? 170 : 340;
+  const random = createRandom(71);
+  const at: number[] = [];
+  const own: number[] = [];
+  for (let i = 0; i < count; i++) {
+    at.push(random(), random(), random());
+    // Half are fireflies, and some of the others fly in little swarms. Then its own rhythm, and its size.
+    const kind = i % (rich ? 4 : 2) === 1 ? FIRE : i % 12 === 4 ? GNAT : DUST;
+    // Seven gnats belong together, and so they get the same place to dance round.
+    if (kind === GNAT && Math.floor(i / 12) % 7) at.splice(-3, 3, ...at.slice(-3 - 36, -36));
+    own.push(kind, random(), random());
+  }
+  if (rich) {
+    LAMPS.forEach((_, i) => (at.push(0, 0, 0), own.push(LAMP, i + 1, 0.4)));
+    POOLS.forEach(({ x, y, z, wait, start }) => (at.push(x, y + 0.045, z), own.push(DROP, wait, start)));
+  }
+  const lamps = air.uniforms.uLamp.value;
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
+  geometry.setAttribute('own', new BufferAttribute(new Float32Array(own), 3));
   const material = new ShaderMaterial({
     uniforms: air.uniforms,
     transparent: true,
     depthWrite: false,
     ...GLOW,
-    vertexShader: /* glsl */ `${COMMON}${HUSH}
+    vertexShader: /* glsl */ `${COMMON}${HUSH}${FLASHES}${BESIDE}
+uniform sampler2D uGrain;
+uniform vec4 uLamp[8];
+uniform float uAired;
 attribute vec3 own;
 varying vec3 vGlow;
 varying float vFire;
+/** The same numbers that the light on the leaves is made from. */
+float lookup(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  return textureLod(uGrain, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, 0.0).x;
+}
 void main() {
-  float fire = own.x;
+  ${
+    rich
+      ? `if (own.x > ${LAMP}.5) {
+    // A drop on its way from a leaf to the water.
+    float since = mod(uTime - own.z, own.y);
+    vec3 w = position + vec3(0.0, 4.9 * (${(FALL * FALL).toFixed(4)} - since * since), 0.0);
+    vec4 clip = projectionMatrix * viewMatrix * vec4(w, 1.0);
+    vGlow = byHeight(uBeam, 14.0) * 0.4 * step(since, ${FALL.toFixed(2)}) * smoothstep(0.0, 0.2, since) * step(uEye.y, 14.0) * hushAt(clip) * (1.0 - uNight);
+    vFire = ${DROP}.0;
+    gl_PointSize = clamp(0.085 * projectionMatrix[1][1] * uScreen.y / max(clip.w, 0.05), 3.0, 40.0);
+    gl_Position = vGlow.g < 0.004 ? vec4(2.0, 2.0, 2.0, 1.0) : clip;
+    return;
+  }
+  if (own.x > ${GNAT}.5) {
+    vec4 lamp = uLamp[int(own.y + 0.5)];
+    vec4 clip = projectionMatrix * viewMatrix * vec4(lamp.xyz, 1.0);
+    vGlow = vec3(1.0, 0.81, 0.42) * (0.06 + lamp.w) * 1.15 * smoothstep(0.45, 1.0, uNight) * hushAt(clip);
+    vFire = 1.0;
+    gl_PointSize = clamp(0.2 * projectionMatrix[1][1] * uScreen.y / max(clip.w, 0.05), 2.0, 120.0);
+    gl_Position = vGlow.r < 0.004 ? vec4(2.0, 2.0, 2.0, 1.0) : clip;
+    return;
+  }`
+      : ''
+  }
+  bool gnat = own.x > 1.5;
+  float fire = gnat ? 0.0 : own.x;
   vec3 box = mix(vec3(11.0, 7.0, 11.0), vec3(26.0, 11.0, 26.0), fire);
   float t = uTime;
   // Dust sinks and is carried along. A firefly goes its own way, in loops.
   vec3 way = mix(vec3(0.11, -0.035, 0.05) * t + 0.35 * vec3(sin(t * 0.23 + own.y * 40.0), sin(t * 0.31 + own.z * 50.0) * 0.6, cos(t * 0.19 + own.y * 30.0)),
                  vec3(1.1, 0.5, 1.1) * vec3(sin(t * 0.41 * (0.6 + own.z) + own.y * 40.0), sin(t * 0.63 + own.z * 50.0), cos(t * 0.37 * (0.6 + own.y) + own.y * 30.0)) + vec3(0.1, 0.0, 0.05) * t, fire);
+  // Gnats dance up and down over one spot, each on a path of its own.
+  if (gnat) way = vec3(0.2, 0.34, 0.2) * vec3(sin(t * (3.1 + 2.0 * own.y) + own.z * 40.0), sin(t * (4.3 + 3.0 * own.z) + own.y * 50.0), cos(t * (2.7 + 2.0 * own.z) + own.y * 30.0)) + 0.5 * vec3(own.y - 0.5, own.z - 0.5, own.y - own.z);
   // The box is pushed out ahead, where it can be seen. Fireflies keep to the tops of the trees, a little below an eye that is over them.
   vec3 ahead = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
   vec3 middle = uEye + ahead * vec3(0.33, 0.2, 0.33) * box - vec3(0.0, 2.5 * fire, 0.0);
@@ -92,17 +368,22 @@ void main() {
 
   float size;
   if (fire > 0.5) {
-    float turn = fract(t / (2.6 + 3.8 * own.y) + own.z * 7.0);
-    float pulse = smoothstep(0.0, 0.14, turn) * smoothstep(0.7, 0.2, turn);
-    vGlow = vec3(1.0, 0.81, 0.42) * (0.1 + pulse) * smoothstep(0.45, 1.0, uNight) * (1.0 - 0.6 * mistFor(w, w) * (1.0 - uAbove)) * 1.15;
+    // Three choirs take turns, and each call runs through the trees like a wave.
+    float pulse = flashes(t + floor(own.y * 3.0) * 1.47 + own.z * 1.3 + dot(w.xz, vec2(0.07, 0.04)));
+    vGlow = vec3(1.0, 0.81, 0.42) * (0.05 + pulse) * smoothstep(0.45, 1.0, uNight) * (1.0 - 0.6 * mistFor(w, w) * (1.0 - uAbove)) * 1.15;
     size = 0.15 + 0.15 * own.z * own.z;
   } else {
     // Dust only shows where the sun finds it, and most of all when the sun is behind it.
-    float sun = mix(smoothstep(0.48, 0.72, noise((w.xz + w.y * uSun.xz * 1.4) * 0.8 + t * 0.05)), 0.55, smoothstep(36.0, 46.0, w.y));
+    vec2 gap = w.xz - w.y * uSun.xz * 0.72;
+    float sun = mix(smoothstep(0.48, 0.72, lookup(gap * 0.8 + t * 0.05)), 0.55, smoothstep(36.0, 46.0, w.y));
+    // Most of it shows in the beams that the finishing pass paints.
+    sun = max(sun * (1.0 - 0.5 * uAired), uAired * 1.6 * smoothstep(0.62, 0.8, lookup(gap * 0.33 + t * 0.008 + 31.0)));
     float against = pow(max(0.0, dot(normalize(w - uEye), uSun)), 3.0);
     float few = step(own.y, mix(1.0, 0.16, uAbove));
     vGlow = byHeight(uBeam, w.y) * (0.1 + 0.6 * sun) * (0.7 + 0.9 * against) * few * (1.0 - uNight);
-    size = 0.009 + 0.014 * own.z * own.z;
+    size = gnat ? 0.011 : 0.008 + 0.014 * own.z * own.z * own.z;
+    if (gnat) vGlow *= 1.1 * smoothstep(40.0, 34.0, w.y);
+    vGlow *= besidePrints(w);
   }
   vFire = fire;
   vec4 clip = projectionMatrix * viewMatrix * vec4(w, 1.0);
@@ -119,6 +400,12 @@ void main() {
   float r = length(gl_PointCoord * 2.0 - 1.0);
   if (r > 1.0) discard;
   float soft = 1.0 - r;
+  if (vFire > 3.5) {
+    // Falling water is a thin bright line.
+    vec2 q = gl_PointCoord * 2.0 - 1.0;
+    gl_FragColor = vec4(vGlow * smoothstep(0.16, 0.04, abs(q.x)) * smoothstep(1.0, 0.1, abs(q.y)), 0.0);
+    return;
+  }
   // A firefly is a small warm point in a wide faint halo. Dust is a soft round speck.
   if (vFire < 0.5) {
     gl_FragColor = vec4(vGlow * smoothstep(1.0, 0.35, r) * 0.9, 0.0);
@@ -126,13 +413,32 @@ void main() {
   }
   float core = exp(-r * r * 60.0), halo = soft * soft * soft * 0.36;
   // It covers some of the blue behind it, or its yellow would turn green.
-  gl_FragColor = vec4(mix(vGlow, vGlow.rrg, core * 0.55) * (core + halo), vGlow.r * min(1.0, core + halo * 0.8));
+  gl_FragColor = vec4(mix(vGlow, vGlow.rrg, core * 0.55) * (core * ${rich ? '1.5' : '1.0'} + halo), min(1.0, vGlow.r) * min(1.0, core + halo * 0.8));
 }`,
   });
-  const group = new Points(geometry, material);
-  group.frustumCulled = false;
-  group.renderOrder = 54;
-  return { group, dispose: freed(geometry, material) };
+  const points = new Points(geometry, material);
+  points.frustumCulled = false;
+  points.renderOrder = 54;
+  const extra = rich ? [createPools(air), createFalling(air)] : [];
+  const group = new Group();
+  group.add(points, ...extra.map((part) => part.group));
+  return {
+    group,
+    step(frame) {
+      for (const part of extra) part.step?.(frame);
+      if (!rich) return;
+      const t = frame.time;
+      LAMPS.forEach(({ x, y, z, stray }, i) => {
+        const k = i * 2.1;
+        const lamp = lamps[i + 1];
+        lamp.set(x + stray * Math.sin(t * 0.31 + k), y + stray * 0.45 * Math.sin(t * 0.47 + k * 1.7), z + stray * 0.7 * Math.cos(t * 0.26 + k * 1.3), flashes(t + i * 0.83 + 0.25));
+      });
+    },
+    dispose() {
+      freed(geometry, material)();
+      for (const part of extra) part.dispose?.();
+    },
+  };
 }
 
 export interface Shaft {
@@ -164,6 +470,7 @@ export function createShafts(air: Air, items: readonly Shaft[]): Part {
     side: DoubleSide,
     blending: AdditiveBlending,
     vertexShader: /* glsl */ `${COMMON}
+uniform float uAired;
 attribute vec4 top;
 attribute vec3 own;
 varying vec2 vAt;
@@ -182,7 +489,8 @@ void main() {
   vec3 w = middle + aside / max(off, 0.01) * position.x * wide * 0.8;
   // Too close, or looking along it, there is nothing to see but brighter mist.
   vShow = smoothstep(wide * 0.7, wide * 0.7 + 3.0, off) * smoothstep(0.2, 0.6, off / max(length(look), 0.01));
-  vShow *= (1.0 - uNight) * (1.0 - uNight) * mix(0.3, 1.0, smoothstep(0.0, 14.0, w.y));
+  // The finishing pass has light of its own, which trunks can block.
+  vShow *= (1.0 - uAired) * (1.0 - uNight) * (1.0 - uNight) * mix(0.3, 1.0, smoothstep(0.0, 14.0, w.y));
   vShow *= exp(-max(0.0, length(look) - 8.0) * uThick * 0.7);
   vAt = position.xy;
   vSeed = own.z;
@@ -319,6 +627,7 @@ export function createLantern(air: Air): Part & { set(at: Vector3, glow: number)
     at.push(-1, i, 0, 1, i, 0);
     if (i) index.push(i * 2 - 2, i * 2 - 1, i * 2 + 1, i * 2 - 2, i * 2 + 1, i * 2);
   }
+  const lamp = air.uniforms.uLamp.value[0];
   const head = at.length / 3;
   at.push(-1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1);
   index.push(head, head + 1, head + 2, head, head + 2, head + 3);
@@ -419,6 +728,7 @@ void main() {
       now.copy(to);
       past[0].copy(now);
       uniforms.uGlow.value = clamp(glow);
+      lamp.set(to.x, to.y, to.z, clamp(glow) * 1.3 * (1 - uniforms.uStar.value));
       group.visible = glow > 0.003;
     },
     star(amount) {
