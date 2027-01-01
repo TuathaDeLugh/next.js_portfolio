@@ -26,3 +26,4 @@
 - **Words over the forest** need `data-words` on their box, which calms the picture behind them. At most two boxes a stop.
 - **Two checks at once** share the graphics chip. Measure frame rates with nothing else running.
 - In Git Bash an argument that starts with `/` is rewritten, so the scripts take pages without it, and home is a dot.
+- Run the tests from PowerShell. From Git Bash, Vitest sometimes fails to start with `reading 'config'`, and every file looks broken.

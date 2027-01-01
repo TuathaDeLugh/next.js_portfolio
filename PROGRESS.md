@@ -44,7 +44,7 @@ A personal portfolio for Umang Sailor: several pages, all standing in one rainfo
 
 In Edge on an i7-8700 with Intel UHD 630, production build, 1440×900 unless it says otherwise.
 - Every page, the four moments, the animals, music, settings, contact form, sitemap, still pictures and link previews are built.
-- 64 tests pass, including the one that nothing solid stands in the camera's shaft.
+- 109 tests pass, including the one that nothing solid stands in the camera's shaft.
 - `npm run walk`: every page through its links, back, forward, and two links in one flight. Same canvas, no reload, no second loader, no errors.
 - One push of the wheel at a time reaches every stop from Home to Contact, and a push up goes back.
 - Every address opens alone and after a refresh. 320 px fits. The keyboard reaches everything with a visible focus.
@@ -53,16 +53,31 @@ In Edge on an i7-8700 with Intel UHD 630, production build, 1440×900 unless it 
 
 ## Left, in this order
 
-1. **Speed isn't good enough, and the numbers don't agree.** At rest, Home and Work once measured 100 fps, Experience and Contact 50, and About 33. In the last runs, with no change meant to slow it, Home, About and Experience were all at 33 with the picture at 60% density. First loads went from 2 to 5 s up to 7 to 14 s. Find out first whether the computer was hot or busy, or whether the last changes did it: measure this commit and `df79d97` in turn, a few times each, with nothing else running (`scripts/speed.ts`). The suspects are in `src/forest/scene.ts`:
-   - `rehearse()` now compiles one piece at a time in the background and waits while the camera flies. Pieces someone is waiting for go together.
-   - `see()` sets `renderOrder` so the nearest is painted first. It helped About by about 5 ms, but timings on this chip wander by as much.
-2. **About is the heaviest page.** Of about 26 ms a frame, 12 go on corners before any pixel is painted (345,000 triangles). Fewer triangles in the far trees is the likeliest gain. `scripts/cost.ts` times each part, against the development server.
-3. **Flights draw at 18 to 39 fps**, with single gaps up to 0.4 s in the first ones while the rest of the forest still grows. Run `npm run walk` again first: it passed before the last edit to `rehearse()` and the calm, and hasn't been run since.
-4. **The calm behind the words washes over the lower edge of the screenshot on short phones** (390×690). Exempting the picture everywhere was tried and taken back, because on a project's second stop the bright picture then stands behind the words. It should be exempt only at the stop that shows the picture.
-5. Look at the field notes again. Species names, years and flower names got a paper backing, which nobody has looked at since.
-6. Never tried: a real phone, Firefox and Safari, a message really sent through SMTP and the star after it, the music by ear, memory over many visits, a lost WebGL context, a hidden tab.
-7. Looks that could be better: the round tree crowns resemble clipped hedges, and the guide's branch shows a cut end at the lower right of Home.
-8. Ants were cut. The brief allowed it.
+On 1 January 2027 the owner asked for a **high-detail, over-engineered 3D world**. All of it is merged and committed, one part at a time. Only the last of those commits is meant to build by itself, because the parts lean on each other. The work moved that day to an i7-14700 with an RTX 3060 and a UHD 770. `GPU=low` makes every check draw with the built-in chip.
+
+`src/forest/quality.ts` picks `plain` (built-in graphics, phones) or `rich` (a real graphics card) once at the start, and everything made with `air` can read `air.quality`. `?detail=rich` or `?detail=plain` asks for one.
+
+1. **First loads got longer.** On the RTX the forest is up after 2.9 to 4.5 s, and up to 8.6 s in a browser with nothing cached, where it was 0.4 to 1.6 s. Nearly all of it is compiling shaders ("Mixing the light"). On desktop the opening tree once stood still for 1.4 s in that step, because the driver holds up the whole browser.
+2. First flights have single gaps of 139, 222 and 354 ms while the rest grows. Before, the worst was 174.
+3. A thin trunk shows a cut top at the lower right of the first stop of About.
+4. Experience is the heaviest page on built-in graphics, at 72 fps with 257,000 triangles. Plain About fell from 350,000 to 215,000.
+5. Not looked at since the merge: every later stop, field notes, and phones (except the opening). Contrast on phones was measured before the merge only.
+6. The finishing pass has no shadow map, only shade between near things. The macaws are as they were.
+7. Never tried: a real phone, Firefox and Safari, a real mail account, the music by ear.
+
+### The opening
+`Loader.tsx` shows a tree that grows with the real loading steps (`lib/loading.ts`), then opens onto the forest. `lib/sprout.ts` draws it, in a worker (`lib/sprouter.ts`) where there can be one. Skip, Escape or Tab ends it, and after 15 s it ends by itself. If no script ever runs, CSS takes it away after 7 s. Its class is `sprouting`, because `/work` already has an `opening`.
+
+### Measured after the merge, 1440x900
+RTX 3060, rich: 143 to 145 fps on Home, About and Work, with 1.6 to 2.4 million triangles. UHD 770, plain: Work 143, Home, About and Experience 72. All at density 1.
+
+### Settled on 1 January 2027
+- **Speed.** `20c70db` and `df79d97` measured the same on the UHD 770, three rounds each in turn: Home, Work and Contact 141 to 145 fps, About and Experience 72, all at density 1, up in 0.4 to 1.6 s. So the last changes did not slow it. The old computer being hot or busy is the likely cause, but that can't be checked from here.
+- **Walk** passes, with 56 ms as the longest frame in most first flights and 174 ms into the first project page, on the RTX.
+- **The calm** spares the screenshot only at the stop that shows it (`uSpare`).
+- **Field notes** were looked at on About and Experience. Names and years read well on their paper.
+- `scripts/hardy.ts`: a lost WebGL context comes back with the same picture, a hidden tab finishes its flight, memory levels off at 17.5 MB over 25 flights, and a message really goes through SMTP (to a mail server inside the check), with its star.
+- Contrast passes on all the main pages, Vibe Message and Blog Forge at 1440 px, after the merge.
 
 ## Ask the owner
 
