@@ -44,7 +44,7 @@ A personal portfolio for Umang Sailor: several pages, all standing in one rainfo
 
 In Edge on an i7-8700 with Intel UHD 630, production build, 1440×900 unless it says otherwise.
 - Every page, the four moments, the animals, music, settings, contact form, sitemap, still pictures and link previews are built.
-- 125 tests pass, including the one that nothing solid stands in the camera's shaft.
+- 128 tests pass, including the one that nothing solid stands in the camera's shaft.
 - `npm run walk`: every page through its links, back, forward, and two links in one flight. Same canvas, no reload, no second loader, no errors.
 - One push of the wheel at a time reaches every stop from Home to Contact, and a push up goes back.
 - Every address opens alone and after a refresh. 320 px fits. The keyboard reaches everything with a visible focus.
@@ -69,6 +69,7 @@ On 1 January 2027 the owner asked for a **high-detail, over-engineered 3D world*
 Added on 1 January 2027, when the owner asked for it back. README.md says how to use it. MongoDB and an inbox were the owner's choice, and `mongodb` is the only new package.
 - `scripts/admin.ts` passes: sign-in, all parts at 320 px, adding a project with a picture, a new name, a refused address, the forest with six leaves, a visitor from before the save, the inbox, going back, and saving while signed out. It ran on a local database made for it.
 - The owner found the first version too bland. It now has an overview, icons, the still pictures of the forest behind the menu, titles and sign-in page, and thumbnails in the lists. Anything that deletes or replaces something asks first, in a popup (`src/admin/Sure.tsx`).
+- Projects and earlier projects are on one part of it, and each can be moved to the other list (`src/admin/move.ts`). An earlier project carries its whole self along in `was`, for the way back. `latest()` takes that off, so visitors never get it.
 - The shaft stays clear with 1, 2, 5 and 8 projects. Only six were looked at in pictures.
 - With the database down, pages that were already made stay up. `/admin` and uploads answer 500.
 - The owner still has to run `npm run password`, and add `MONGO_URI` and `ADMIN_PASSWORD_HASH` to the host. Nothing was ever saved in the owner's real database.

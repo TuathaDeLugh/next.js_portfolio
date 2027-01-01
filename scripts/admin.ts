@@ -66,7 +66,7 @@ try {
 
   if (parts.includes('look')) {
     // ---- every part ----
-    for (const part of ['', 'projects', 'earlier', 'jobs', 'me', 'home', 'about', 'words', 'messages', 'history']) {
+    for (const part of ['', 'projects', 'jobs', 'me', 'home', 'about', 'words', 'messages', 'history']) {
       await go(part);
       if (folder) await page.shot(`${folder}/${part || 'overview'}.jpg`);
       await page.cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 640, deviceScaleFactor: 1, mobile: true });
@@ -131,6 +131,30 @@ try {
     const picture = (await fetched('/work')).match(/files(?:\/|%2F)[0-9a-f]{32}/)?.[0].replace('%2F', '/');
     const got = await fetch(`${site}/${picture}`);
     say(got.status === 200 && got.headers.get('content-type') === 'image/webp', 'its picture is there', `${picture} ${got.status}`);
+
+    // ---- to the earlier projects and back ----
+    const many = (list: string) => page.evaluate((list: string) => document.querySelectorAll(`#${list} > ol > li`).length, list);
+    const [large, small] = [await many('projects'), await many('smaller')];
+    await press('Move A Test Project to earlier');
+    say(await popup(), 'moving a project down asks first');
+    await sleep(350);
+    if (folder) await page.shot(`${folder}/move.jpg`);
+    await press('Move it', 'dialog');
+    await sleep(400);
+    say((await many('projects')) === large - 1 && (await many('smaller')) === small + 1, 'it goes to the other list');
+    if (folder) await page.shot(`${folder}/moved.jpg`);
+    say((await save()).startsWith('Saved'), 'both lists are saved');
+    const work = await fetched('/work');
+    say(work.includes('A Test Project') && !work.includes('/work/a-test-project') && (await fetch(`${site}/work/a-test-project`)).status === 404, 'it’s an earlier project on the site, without a page');
+    say(!work.includes('Made by a check'), 'what’s kept of it isn’t sent to visitors');
+    await go('projects');
+    await press('Move A Test Project to projects');
+    await sleep(400);
+    say((await save()).startsWith('Saved'), 'it can go straight back');
+    const again = await fetched('/work/a-test-project');
+    say(again.includes('Made by a check') && /files(?:\/|%2F)[0-9a-f]{32}/.test(again), 'with everything it had');
+    for (let i = 0; i < count - 1; i++) await press('Move A Test Project up');
+    await save();
 
     // ---- other words ----
     await go('me');
