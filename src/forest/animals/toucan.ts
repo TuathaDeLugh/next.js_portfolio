@@ -779,7 +779,7 @@ const CROUCH = 0.16;
  * A white-throated toucan on a branch of its own. The branch runs along x through the origin, and the bird sits on top of it at
  * x = 0, facing +x and a little towards +z.
  */
-export function createToucan(air: Air, { seed, made = sculptToucan() }: { seed: number; made?: BufferGeometry }): Toucan {
+export function createToucan(air: Air, { seed, made = sculptToucan(), bare = false }: { seed: number; made?: BufferGeometry; /** Without the branch, to sit on one that's there already. */ bare?: boolean }): Toucan {
   const random = createRandom(seed);
   const rich = air.quality === 'rich';
   const shy = createShy(1, 0.3);
@@ -808,7 +808,8 @@ export function createToucan(air: Air, { seed, made = sculptToucan() }: { seed: 
     }),
   );
   const group = new Group();
-  group.add(perch, bird);
+  if (bare) group.add(bird);
+  else group.add(perch, bird);
 
   // The pose. Turning is towards its right, and pitch is up.
   const yaw = ease(0.16, 17);

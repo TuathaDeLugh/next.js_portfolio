@@ -1,7 +1,7 @@
 import { type InstancedMesh, type Mesh, type ShaderMaterial, Vector3, Vector4 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createAir, type Creature, type Frame } from '../kit';
-import { createMacaws } from './macaws';
+import { createCloseBy, createMacaws } from './macaws';
 import { createToucan } from './toucan';
 
 const DT = 1 / 60;
@@ -67,6 +67,47 @@ describe('macaws', () => {
     const was = [...mesh.instanceMatrix.array];
     for (let i = 0; i < 20; i++) macaws.step!(frameAt(i, { dt: 0, ...pointer(i) }));
     expect([...mesh.instanceMatrix.array]).toEqual(was);
+  });
+
+  it.each([false, true])('fly close by without touching a crown or each other, and stay in by night (phone: %s)', (small) => {
+    // Nothing grows higher than 52 m there, and the shaft ends 6.6 m out.
+    const all = createCloseBy(createAir(), small).map((it, n) => ({ ...it, room: n ? 0.75 : 1.4 }));
+    const where = ({ at, birds }: (typeof all)[number]) => birds.bodies.map((b) => ({ x: at.x + b.x, y: at.y + b.y, z: at.z + b.z, r: b.r }));
+    const apart = (a: { x: number; y: number; z: number }, b: typeof a) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+    let [between, lowest, nearest, same] = [Infinity, Infinity, Infinity, Infinity];
+    const go = (seconds: number, night: number, look: (now: ReturnType<typeof where>[], i: number) => void) => {
+      for (let i = 1; i <= seconds * 60; i++) {
+        for (const it of all) it.birds.step!(frameAt(i, { night }));
+        look(all.map(where), i);
+      }
+    };
+    let [fastest, before] = [0, all.map(where)];
+    const see = (now: typeof before) => {
+      now.forEach((flock, n) => flock.forEach((a, k) => {
+        const was = before[n][k];
+        if (a.r && was.r) fastest = Math.max(fastest, Math.abs(a.y - was.y) * 60);
+      }));
+      before = now;
+      now.forEach((flock, n) => flock.forEach((a, k) => {
+        if (!a.r) return;
+        if (Math.abs(a.x) < 24) [lowest, nearest] = [Math.min(lowest, a.y), Math.min(nearest, -a.z)];
+        for (let j = 0; j < k; j++) if (flock[j].r) same = Math.min(same, apart(a, flock[j]) / all[n].room);
+      }));
+      for (const a of now[0]) for (const b of now[1]) if (a.r && b.r) between = Math.min(between, apart(a, b));
+    };
+    // Left alone, and then with somebody clicking on them.
+    go(600, 0, see);
+    go(120, 0, (now, i) => {
+      if (i % 700 === 0) all[(i / 700) % 2].birds.poke!(i % all[(i / 700) % 2].birds.bodies.length);
+      see(now);
+    });
+    expect(same).toBeGreaterThan(1);
+    expect(between).toBeGreaterThan(1.25);
+    expect(lowest).toBeGreaterThan(52.6);
+    expect(nearest).toBeGreaterThan(7.4);
+    let out = 0;
+    go(60, 1, (now, i) => void (i > 1800 && (out += now.flat().filter((b) => b.r).length)));
+    expect(out).toBe(0);
   });
 
   it('stay within 900 triangles each', () => {
