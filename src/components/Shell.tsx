@@ -23,7 +23,7 @@ const watchTouch = (listener: () => void) => {
 function Growing({ loading }: { loading: Loading }) {
   const share = useSyncExternalStore(loading.listen, () => Math.round(loading.progress * 100), () => 0);
   const state = useSyncExternalStore(loading.listen, () => loading.outcome, () => 'loading' as const);
-  return <Loader share={share / 100} state={state} />;
+  return <Loader share={share / 100} state={state} steps={loading.steps} />;
 }
 
 /**
@@ -125,6 +125,8 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <ForestContext value={pilot.forest}>
+      {/* First, so that no browser paints the words before it. */}
+      <Growing loading={loading} />
       <div className="stage" aria-hidden="true">
         <canvas ref={canvas} tabIndex={-1} />
         <div className="tags" ref={names} />
@@ -132,7 +134,6 @@ export function Shell({ children }: { children: ReactNode }) {
       <Header settings={settings} />
       <main id="main">{children}</main>
       <Liana place={now.place} stop={now.stop} still={still} height={pilot.height} onStop={onStop} />
-      <Growing loading={loading} />
     </ForestContext>
   );
 }
