@@ -10,7 +10,8 @@
     "test": "vitest run --dir src",
     "walk": "node scripts/walk.ts",
     "stills": "node scripts/stills.ts",
-    "password": "node scripts/password.ts"
+    "password": "node scripts/password.ts",
+    "pictures": "node --env-file-if-exists=.env.local scripts/pictures.ts"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^6.0.3",

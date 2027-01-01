@@ -14,7 +14,10 @@ export interface Upload {
   _id: string;
   at: Date;
   type: string;
-  bytes: Binary;
+  /** Where it is in the bucket. */
+  path?: string;
+  /** The file itself. Only the ones from before the bucket have it, and it's only used when the bucket fails. */
+  bytes?: Binary;
 }
 export interface Kept extends Letter {
   _id: string;

@@ -171,7 +171,7 @@ const FILE = /^\/files\/[0-9a-f]{32}$/;
 const isPicture = (v: unknown): v is { src: string; width: number; height: number } => {
   const { src, width, height } = (v ?? {}) as Record<string, unknown>;
   const size = (n: unknown) => Number.isInteger(n) && (n as number) > 0 && (n as number) <= 8192;
-  return typeof src === 'string' && (FILE.test(src) || src.startsWith('/_next/static/media/')) && size(width) && size(height);
+  return typeof src === 'string' && FILE.test(src) && size(width) && size(height);
 };
 const isDay = (day: string) => {
   const date = new Date(day);

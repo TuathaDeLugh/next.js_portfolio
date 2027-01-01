@@ -2,7 +2,7 @@
 //   PASSWORD=... node scripts/admin.ts <folder for pictures> <part>...     look change
 // `look` only opens things, so the two can run at the same time.
 // It changes what the site says and deletes messages, so only point it at a site with an empty database of its own. It stops when
-// anything was ever saved there. README.md says how to start one.
+// anything was ever saved there. README.md says how to start one. Its upload goes to the real bucket unless the site has a BUCKET_URL of its own.
 import { launch, sleep } from './browser.ts';
 
 const [folder, ...asked] = process.argv.slice(2);

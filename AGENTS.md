@@ -16,7 +16,7 @@
   - `sculptor.ts` is a worker that models the sloth and the jaguar.
 - `src/lib/pilot.ts` joins pages, scene, scroll and history. `ticks.ts` turns a push of the wheel into one stop.
 - `src/content/live.ts` is what the site says now: the files, or what was saved on `/admin`. Import words, projects and jobs from there. They change while the server runs, so read them while drawing, or inside `whenRead`. Every page first awaits `latest()` from `src/server/site.ts`.
-- `src/admin/fields.ts` describes every field the owner can change. The form and its checks both come from it. `src/server` has the database and the sign-in.
+- `src/admin/fields.ts` describes every field the owner can change. The form and its checks both come from it. `src/server` has the database, the sign-in and the bucket.
 - `src/components/Frame.tsx` puts the saved words in place and leaves the forest out of `/admin`.
 - `src/components/Shell.tsx` holds the canvas, header, map, settings and music.
 - `scripts` are browser checks. `browser.ts` is the driver.
@@ -27,6 +27,7 @@
 - **Draw order.** three.js sorts solid things by material before distance. `see()` in `scene.ts` sets `renderOrder` so the nearest is painted first.
 - **Server actions** can be called by anyone. Each one in `src/admin/actions.ts` asks `isOwner()` first.
 - **The database** is shared with the old site. Only touch collections that start with `forest_`.
+- **The bucket** lets anyone write to it. Read from it only through `get()` in `src/server/bucket.ts`, which checks the file. Only touch `portfolio/forest`.
 - **New objects** have to be compiled before they show, or the first flight stutters. `grow.ts` and `warm()` do that.
 - **Words over the forest** need `data-words` on their box, which calms the picture behind them. At most two boxes a stop.
 - **Two checks at once** share the graphics chip. Measure frame rates with nothing else running.
