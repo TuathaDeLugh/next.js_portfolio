@@ -9,7 +9,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run --dir src",
     "walk": "node scripts/walk.ts",
-    "stills": "node scripts/stills.ts"
+    "stills": "node scripts/stills.ts",
+    "password": "node scripts/password.ts"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^6.0.3",

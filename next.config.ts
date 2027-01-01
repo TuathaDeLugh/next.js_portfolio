@@ -27,7 +27,8 @@ const csp = [
 const config: NextConfig = {
   poweredByHeader: false,
   agentRules: false,
-  experimental: { agentUpgrade: false },
+  // Uploads on the admin page. Many hosts refuse anything over 4.5 MB themselves.
+  experimental: { agentUpgrade: false, serverActions: { bodySizeLimit: '4.4mb' } },
   turbopack: { root: import.meta.dirname },
   allowedDevOrigins: dev ? ownAddresses() : undefined,
   headers: async () => [
@@ -40,6 +41,9 @@ const config: NextConfig = {
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
       ],
     },
+    // Uploaded pictures and PDFs. Nothing in them may run, but the browser's own PDF reader has to be let in.
+    { source: '/files/(.*)', headers: [{ key: 'Content-Security-Policy', value: "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; object-src 'self'; frame-ancestors 'none'" }] },
+    { source: '/admin/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex' }, { key: 'Cache-Control', value: 'no-store' }] },
   ],
 };
 
