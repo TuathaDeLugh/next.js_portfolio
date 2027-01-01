@@ -3,6 +3,7 @@ import { PROJECTS } from '../content/projects';
 import type { StepId } from '../lib/loading';
 import type { PageView } from '../lib/pilot';
 import { open as remember, opened, visited } from '../lib/visit';
+import { createFinish } from './finish';
 import { type Flight, flightAt, secondsFor } from './flight';
 import { createFrameMeter } from './frame-meter';
 import { createGarden, type Item, type Zone, zonesFor } from './grow';
@@ -11,6 +12,7 @@ import { type Box, between, fitPose, focal, type Lens, lensFor, pointAt, project
 import { clamp, createAir, type Creature, type Frame, mix, smooth } from './kit';
 import { createBrush, createDrops, createLantern, createMotes } from './motes';
 import { FLOWERS_AWAY, GIANT, LEAVES, PERCH, type PlaceAt, type PlaceId, placeOf, PODS_AWAY, type Pose, PRINT } from './places';
+import { chipOf, qualityFor } from './quality';
 import { createSky } from './sky';
 
 interface Options {
@@ -45,7 +47,8 @@ export async function createWorld(options: Options) {
   // three.js reads each shader's log as it's made, which waits for the driver. Leave that on: without it the whole wait lands in the first flight.
   const small = Math.min(window.innerWidth, window.innerHeight) < 620;
 
-  const air = createAir();
+  // A check can ask for either with ?detail=rich or ?detail=plain.
+  const air = createAir(qualityFor(chipOf(renderer.getContext()), { small, asked: new URLSearchParams(window.location.search).get('detail') }));
   const camera = new PerspectiveCamera(42, 1, 0.12, 320);
   camera.rotation.order = 'YXZ';
   const scene = new Scene();
@@ -56,6 +59,8 @@ export async function createWorld(options: Options) {
   const drops = createDrops(air);
   const lantern = createLantern(air);
   const guide = createHummingbird(air);
+  /** The last pass over the picture. Without it the forest is drawn straight to the screen. */
+  const finish = air.quality === 'rich' ? createFinish(air, renderer) : null;
   scene.add(garden.group, sky.group, motes.group, brush.group, drops.group, lantern.group, guide.group);
 
   let still = options.still;
@@ -385,7 +390,7 @@ export async function createWorld(options: Options) {
       const goal = opened().has(id) ? 1 : 0;
       if (openness[i] !== goal) {
         // It starts slowly, and the last of it settles.
-        openness[i] = dt ? Math.min(1, openness[i] + dt / 1.9) : goal;
+        openness[i] = dt ? Math.min(1, openness[i] + dt / 2.4) : goal;
         leaf.open(openness[i] < 1 ? 1 - (1 - openness[i]) ** 1.7 * (1 + 0.7 * openness[i]) : 1);
       } else if (openness[i] === 1) leaf.open(1);
       const ink = textures[i] && openness[i] > 0.55 ? 1 : 0;
@@ -656,7 +661,8 @@ export async function createWorld(options: Options) {
     brush.step?.(world);
     writeNames(here);
 
-    renderer.render(scene, camera);
+    if (finish) finish.draw(scene, camera, passed);
+    else renderer.render(scene, camera);
   }
 
   const calmInk = new Vector3();
@@ -674,6 +680,10 @@ export async function createWorld(options: Options) {
     const paper = u.uInk.value; // the field notes' own colour
     calmInk.set(mix(calmInk.x, 0.961, paper), mix(calmInk.y, 0.925, paper), mix(calmInk.z, 0.847, paper));
     u.uCalm.value.set(calmInk.x, calmInk.y, calmInk.z, calm * (wide < 760 ? Math.min(1, sheet.strong + 0.06) : sheet.strong));
+    // A screenshot is spared only at the stop that shows it. At the next one it hangs behind the words.
+    const at = page ? Math.min(place.stops.length - 1, Math.round(page.route)) : 0;
+    const shows = page && !gone && place.stops[at].fit?.what === 'leaf';
+    u.uSpare.value = shows ? 1 - smooth(0.12, 0.42, Math.abs(page.route - at)) : 0;
     if (!page || gone) return;
     for (let i = 0; i < 2; i++) {
       const box = page.words[i] ?? page.words[0];
@@ -696,7 +706,11 @@ export async function createWorld(options: Options) {
     slow = fps < 47 ? slow + 1 : 0;
     quick = fps > 57 ? quick + 1 : 0;
     const floor = place.id.startsWith('work/') ? 5 : DENSITIES.length - 1;
-    if (slow >= 2 && level < floor) {
+    if (slow >= 2 && finish && finish.at > 0) {
+      // The finishing touches go first, one by one. They fade, so nobody sees them leave.
+      finish.level(finish.at - 1);
+      slow = 0;
+    } else if (slow >= 2 && level < floor) {
       level++;
       slow = 0;
       resize();
@@ -840,7 +854,7 @@ export async function createWorld(options: Options) {
           shares.set(zone, share);
           report('shaders', [...shares.values()].reduce((a, b) => a + b, 0), first.length + 1);
         });
-      await rehearse(fixed, () => true);
+      await Promise.all([rehearse(fixed, () => true), finish?.warm()]);
       report('shaders', 1);
       report('pictures', 0);
       await Promise.all(picturesFor(place.id).map(picture));
@@ -907,9 +921,9 @@ export async function createWorld(options: Options) {
       light.at.copy(sent.from);
     },
     /** For the checks: the things themselves. */
-    inside: { scene, renderer, garden, sky, motes, guide, setLevel: (n: number) => { level = n; resize(); } },
+    inside: { scene, renderer, garden, sky, motes, guide, finish, setLevel: (n: number) => { level = n; resize(); } },
     /** For the checks: what's being drawn, and how fast. */
-    report: () => ({ place: place.id, pose: { ...shown }, flying: flight !== null, night, density: DENSITIES[level], fps: readings.slice(), ...renderer.info.render, memory: { ...renderer.info.memory }, programs: renderer.info.programs?.length, ready: isReady(to), zones: [...done], guide: { ...project(shown, bird.at, lens), rest: bird.rest } }),
+    report: () => ({ place: place.id, pose: { ...shown }, flying: flight !== null, night, density: DENSITIES[level], quality: air.quality, finish: finish?.at ?? 0, fps: readings.slice(), ...renderer.info.render, memory: { ...renderer.info.memory }, programs: renderer.info.programs?.length, ready: isReady(to), zones: [...done], guide: { ...project(shown, bird.at, lens), rest: bird.rest } }),
     dispose() {
       running = false;
       cancelAnimationFrame(frameId);
@@ -922,6 +936,7 @@ export async function createWorld(options: Options) {
       for (const part of [sky, motes, brush, drops, lantern, guide]) part.dispose?.();
       textures.forEach((t) => t?.dispose());
       tiny.dispose();
+      finish?.dispose();
       renderer.dispose();
     },
   };

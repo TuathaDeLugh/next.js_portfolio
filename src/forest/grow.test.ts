@@ -7,8 +7,8 @@ import { SHAFT } from './places';
 const ZONES: Zone[] = ['trees', 'crown', 'under', 'floor'];
 
 describe('the forest', () => {
-  it('leaves the shaft clear, so the camera can never fly through anything', { timeout: 60_000 }, async () => {
-    const garden = createGarden(createAir(), new PerspectiveCamera(), false, (what, ms) => ms > 40 && console.log(`${what} took ${ms.toFixed(0)} ms`));
+  it.each(['plain', 'rich'] as const)('leaves the shaft clear when it is %s, so the camera can never fly through anything', { timeout: 60_000 }, async (quality) => {
+    const garden = createGarden(createAir(quality), new PerspectiveCamera(), false, (what, ms) => ms > 40 && console.log(`${what} took ${ms.toFixed(0)} ms`));
     const reached: string[] = [];
     for (const zone of ZONES) await garden.grow(zone, { hurry: () => true, ready: async () => {} });
     const p = new Vector3();
@@ -30,7 +30,7 @@ describe('the forest', () => {
       });
     }
     for (const t of [...garden.trunks, ...garden.slim]) if (Math.hypot(t.x, t.z) - t.radius * (1 + t.buttress * 2.4) < SHAFT) reached.push(`trunk at ${t.x}, ${t.z}`);
-    for (const { crown } of garden.trunks) if (crown && Math.hypot(crown.at[0], crown.at[2]) - crown.radius < SHAFT - 0.4) reached.push(`crown at ${crown.at}`);
+    for (const { crown } of [...garden.trunks, ...garden.slim]) if (crown && Math.hypot(crown.at[0], crown.at[2]) - crown.radius < SHAFT - 0.4) reached.push(`crown at ${crown.at}`);
     expect(reached).toEqual([]);
   });
 });

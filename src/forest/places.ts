@@ -201,7 +201,7 @@ const rooms = LEAVES.map((leaf, i): PlaceAt => {
 
 export const PLACES: readonly PlaceAt[] = [...fixed, ...rooms];
 
-export type Species = 'macaws' | 'toucan' | 'sloth' | 'morphos' | 'frog' | 'jaguar';
+export type Species = 'macaws' | 'toucan' | 'sloth' | 'morphos' | 'frog' | 'jaguar' | 'ants';
 /** Where an animal lives: the middle of it, and which way it faces (back along `yaw`, towards the shaft). Always on the side away from the words. */
 export interface Home extends Spot3 {
   who: Species;
@@ -215,6 +215,8 @@ export const HOMES: readonly Home[] = [
   home('toucan', YAW.about + 0.1, 7.6, 3.1, 38.1, -0.5),
   home('sloth', YAW.about + 0.42, 8.1, 2.7, 31.5, -0.2),
   home('jaguar', lastYaw - 0.95, 8.3, 2.9, 3.1, -0.25),
+  // On the same limb.
+  home('ants', lastYaw - 0.95, 8.3, 2.9, 3.1, -0.25),
   ...LEAVES.map((leaf, i) => home(CORNERS[i % CORNERS.length], leaf.yaw - 0.6, 8.2, 2.7, leaf.y - (CORNERS[i % CORNERS.length] === 'morphos' ? -0.1 : 0.5), -0.3)),
 ];
 /** The way each project's corner lies from the middle of the shaft. */
