@@ -4,7 +4,9 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Site } from '../content/live';
 import { save, upload } from './actions';
 import css from './admin.module.css';
-import { blank, type Field, fieldOf, type List, PARTS, type Wrong } from './fields';
+import { blank, checkPart, type Field, fieldOf, type List, PARTS, type Wrong } from './fields';
+import { Icon } from './icons';
+import { ask } from './Sure';
 
 interface Box<F extends Field = Field> {
   field: F;
@@ -18,6 +20,9 @@ interface Box<F extends Field = Field> {
 const slug = (name: string) => name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 const object = (value: unknown) => (value ?? {}) as Record<string, unknown>;
 const array = (value: unknown) => (Array.isArray(value) ? value : []) as unknown[];
+
+/** Whether anything was filled in, anywhere inside. */
+const hasWords = (value: unknown): boolean => (typeof value === 'object' && value !== null ? Object.values(value).some(hasWords) : value !== '' && value !== false && value != null);
 
 /** The label, the hint and the mistake round one input. */
 function Line({ field, at, wrong, children }: Pick<Box, 'field' | 'at' | 'wrong'> & { children: (its: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string }) => ReactNode }) {
@@ -111,7 +116,9 @@ function ListBox({ field, value, at, wrong, onChange }: Box<List>) {
       last?.querySelector<HTMLElement>('input:not([type=file]), textarea')?.focus();
     });
   };
-  const remove = (i: number) => {
+  const remove = async (i: number, called: string) => {
+    // Nothing is lost with an empty one, so that goes without a word.
+    if (hasWords(all[i]) && !(await ask({ harm: true, title: `Delete ${called}?`, says: `This ${field.one} and everything in it goes. It stays on the site until you save.`, yes: 'Delete' }))) return;
     keys.current.splice(i, 1);
     onChange(all.filter((_, k) => k !== i));
     box.current?.querySelector<HTMLElement>(':scope > button')?.focus();
@@ -123,13 +130,13 @@ function ListBox({ field, value, at, wrong, onChange }: Box<List>) {
     const tools = !field.fixed && (
       <div className={css.tools}>
         <button type="button" disabled={!i} onClick={() => move(i, i - 1)} aria-label={`Move ${called} up`}>
-          ↑
+          <Icon name="up" />
         </button>
         <button type="button" disabled={i === all.length - 1} onClick={() => move(i, i + 1)} aria-label={`Move ${called} down`}>
-          ↓
+          <Icon name="down" />
         </button>
-        <button type="button" disabled={all.length <= (field.min ?? 0)} onClick={() => remove(i)} aria-label={`Remove ${called}`}>
-          ✕
+        <button type="button" disabled={all.length <= (field.min ?? 0)} onClick={() => void remove(i, field.name ? name : `“${String(one).length > 40 ? `${String(one).slice(0, 40)}…` : one}”`)} aria-label={`Delete ${called}`} className={css.harm}>
+          <Icon name="bin" />
         </button>
       </div>
     );
@@ -142,13 +149,22 @@ function ListBox({ field, value, at, wrong, onChange }: Box<List>) {
           {tools}
         </li>
       );
+    const picture = Object.entries(field.of.fields).find(([, { kind }]) => kind === 'picture')?.[0];
+    const shot = picture && (object(one)[picture] as { src: string } | null);
+    // A second line that tells more than the name does.
+    const about = ['tagline', 'role', 'url', 'madeWith', 'at'].filter((key) => key !== field.name).map((key) => object(one)[key]).find((words) => typeof words === 'string' && words) as string | undefined;
     const bad = Object.keys(wrong).some((where) => where.startsWith(`${at}.${i}.`));
     return (
       <li key={key}>
         <details open={key.startsWith('new') || undefined}>
           <summary>
-            {name}
-            {bad && <span className={css.wrong}> Something needs fixing</span>}
+            {picture && (shot ? <img src={shot.src} alt="" /> : <span className={css.empty} />)}
+            <span>
+              {name}
+              {about && <small>{about}</small>}
+              {bad && <small className={css.wrong}>Something needs fixing</small>}
+            </span>
+            {object(one).selected === true && <em>On the home page</em>}
           </summary>
           <Fields fields={field.of.fields} fresh={key.startsWith('new')} {...inside} />
         </details>
@@ -166,7 +182,8 @@ function ListBox({ field, value, at, wrong, onChange }: Box<List>) {
       <ol>{all.map(row)}</ol>
       {!field.fixed && (
         <button type="button" disabled={full} onClick={add}>
-          {full ? 'That’s all there’s room for' : `Add a ${field.one}`}
+          {!full && <Icon name="add" />}
+          {full ? 'That’s all there’s room for' : `Add ${/^[aeiou]/.test(field.one) ? 'an' : 'a'} ${field.one}`}
         </button>
       )}
     </fieldset>
@@ -268,7 +285,11 @@ export function Form({ id, start }: { id: string; start: Partial<Site> }) {
   const [changed, setChanged] = useState(false);
   const [state, setState] = useState<'ready' | 'saving' | 'saved'>('ready');
   const [problem, setProblem] = useState('');
+  /** Counts the saves that were refused, each of which leads to the first mistake. */
+  const [refused, setRefused] = useState(0);
   const form = useRef<HTMLFormElement>(null);
+  /** What the site says, to go back to. */
+  const kept = useRef(values);
   const latest = useRef(values);
   latest.current = values;
 
@@ -288,13 +309,15 @@ export function Form({ id, start }: { id: string; start: Partial<Site> }) {
     return () => window.removeEventListener('keydown', keys);
   }, []);
   // The first mistake is brought into view, out of whatever it was folded away in.
+  const mistakes = useRef(wrong);
+  mistakes.current = wrong;
   useEffect(() => {
-    const first = Object.keys(wrong)[0];
+    const first = refused && Object.keys(mistakes.current)[0];
     const input = first && document.getElementById(first);
     if (!input) return;
     for (let up = input.closest('details'); up; up = up.parentElement?.closest('details') ?? null) up.open = true;
     input.focus();
-  }, [wrong]);
+  }, [refused]);
 
   async function send() {
     if (state === 'saving') return;
@@ -304,9 +327,11 @@ export function Form({ id, start }: { id: string; start: Partial<Site> }) {
     try {
       const answer = await save(id, sent);
       setWrong(answer.wrong ?? {});
+      if (answer.wrong) setRefused((n) => n + 1);
       if (answer.changed) {
         // Anything typed while it was saving stays, and still has to be saved.
         if (latest.current === sent) {
+          kept.current = answer.changed;
           setValues(answer.changed);
           setChanged(false);
         }
@@ -319,6 +344,15 @@ export function Form({ id, start }: { id: string; start: Partial<Site> }) {
       setProblem('That didn’t get through. Nothing was saved. Are you online?');
       setState('ready');
     }
+  }
+
+  async function discard() {
+    if (!(await ask({ harm: true, title: 'Undo your changes?', says: 'Everything you typed here since the last save goes.', yes: 'Undo them' }))) return;
+    setValues(kept.current);
+    setWrong({});
+    setProblem('');
+    setChanged(false);
+    setState('ready');
   }
 
   return (
@@ -340,20 +374,33 @@ export function Form({ id, start }: { id: string; start: Partial<Site> }) {
           at={key}
           wrong={wrong}
           onChange={(to) => {
-            setValues((was) => ({ ...was, [key]: to }));
+            const next = { ...values, [key]: to };
+            setValues(next);
+            // Once something had to be fixed, every change shows at once whether it still has to.
+            if (Object.keys(wrong).length) {
+              const left = checkPart(part, next).wrong;
+              setWrong(left);
+              if (!Object.keys(left).length) setProblem('');
+            }
             setChanged(true);
             setState((was) => (was === 'saving' ? was : 'ready'));
           }}
         />
       ))}
-      <div className={css.bar}>
+      <div className={css.bar} data-state={problem ? 'problem' : changed ? 'changed' : state}>
+        <p role="status">{problem || (state === 'saved' && !changed ? 'Saved. It’s on the site now.' : changed ? 'You have changes that aren’t saved.' : 'Everything is saved.')}</p>
+        <a href={part.page} target="_blank">
+          See it on the site
+          <Icon name="out" />
+        </a>
+        {changed && (
+          <button type="button" onClick={() => void discard()}>
+            Undo changes
+          </button>
+        )}
         <button className={css.main} type="submit" aria-disabled={state === 'saving'}>
           {state === 'saving' ? 'Saving…' : 'Save'}
         </button>
-        <p role="status">{problem || (state === 'saved' && !changed ? 'Saved. It’s on the site now.' : changed ? 'You have changes that aren’t saved.' : 'Nothing to save.')}</p>
-        <a href={part.page} target="_blank">
-          See it on the site
-        </a>
       </div>
     </form>
   );
