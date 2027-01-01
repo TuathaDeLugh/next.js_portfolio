@@ -1,0 +1,36 @@
+import { type BufferGeometry, type Mesh, PerspectiveCamera, Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import { createGarden, type Zone } from './grow';
+import { createAir } from './kit';
+import { SHAFT } from './places';
+
+const ZONES: Zone[] = ['trees', 'crown', 'under', 'floor'];
+
+describe('the forest', () => {
+  it('leaves the shaft clear, so the camera can never fly through anything', { timeout: 60_000 }, async () => {
+    const garden = createGarden(createAir(), new PerspectiveCamera(), false, (what, ms) => ms > 40 && console.log(`${what} took ${ms.toFixed(0)} ms`));
+    const reached: string[] = [];
+    for (const zone of ZONES) await garden.grow(zone, { hurry: () => true, ready: async () => {} });
+    const p = new Vector3();
+    for (const { object, zone } of garden.items) {
+      object.updateMatrixWorld(true);
+      object.traverse((o) => {
+        const mesh = o as Mesh<BufferGeometry>;
+        const corners = mesh.geometry?.getAttribute('position');
+        // Plants are checked one by one as they're planted. Animals and pods are placed later, in front of the camera's own pose.
+        if (!corners || 'isInstancedBufferGeometry' in mesh.geometry || 'isInstancedMesh' in mesh) return;
+        for (let i = 0; i < corners.count; i += 3) {
+          p.fromBufferAttribute(corners, i).applyMatrix4(mesh.matrixWorld);
+          // The ground lies under everything, and nobody flies that low.
+          if (p.y > 0.6 && Math.hypot(p.x, p.z) < SHAFT) {
+            reached.push(`${zone} ${o.type} at ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}`);
+            break;
+          }
+        }
+      });
+    }
+    for (const t of [...garden.trunks, ...garden.slim]) if (Math.hypot(t.x, t.z) - t.radius * (1 + t.buttress * 2.4) < SHAFT) reached.push(`trunk at ${t.x}, ${t.z}`);
+    for (const { crown } of garden.trunks) if (crown && Math.hypot(crown.at[0], crown.at[2]) - crown.radius < SHAFT - 0.4) reached.push(`crown at ${crown.at}`);
+    expect(reached).toEqual([]);
+  });
+});
