@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { createTransport } from 'nodemailer';
-import { ME } from '../../../content/me';
-import { checkLetter } from '../../../lib/letter';
+import { ME } from '../../../content/live';
+import { checkLetter, type Letter } from '../../../lib/letter';
 import { createLimit } from '../../../lib/limit';
+import { hasDatabase, letters } from '../../../server/db';
+import { latest } from '../../../server/site';
 
 export const runtime = 'nodejs';
 
@@ -32,6 +35,33 @@ async function read(request: Request) {
   return text + decoder.decode();
 }
 
+const sender = () => process.env.CONTACT_FROM || process.env.SMTP_USER;
+const canMail = () => Boolean(process.env.SMTP_HOST && sender());
+
+async function mail(letter: Letter) {
+  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, CONTACT_TO } = process.env;
+  const port = Number(SMTP_PORT) || 587;
+  // Without the database, the address in the files still does.
+  if (!CONTACT_TO) await latest().catch(() => {});
+  await createTransport({
+    host: SMTP_HOST,
+    port,
+    secure: port === 465,
+    auth: SMTP_USER ? { user: SMTP_USER, pass: SMTP_PASS } : undefined,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
+  }).sendMail({
+    from: { name: 'Portfolio', address: sender()! },
+    to: CONTACT_TO || ME.email,
+    replyTo: { name: letter.name, address: letter.email },
+    subject: `Message from ${letter.name}`,
+    text: `${letter.message}\n\n${letter.name}\n${letter.email}\n`,
+  });
+}
+
+const keep = async (letter: Letter) => void (await (await letters()).insertOne({ _id: randomUUID(), at: new Date(), read: false, ...letter }));
+
 export async function POST(request: Request) {
   // Only this site's own form. Browsers set these headers and pages can't fake them.
   const origin = request.headers.get('origin');
@@ -56,31 +86,11 @@ export async function POST(request: Request) {
   const visitor = request.headers.get('x-real-ip') ?? request.headers.get('x-forwarded-for')?.split(',')[0].trim() ?? 'unknown';
   if (!perVisitor(visitor) || !everyone('all')) return answer(429, { problem: 'busy' });
 
-  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, CONTACT_FROM, CONTACT_TO } = process.env;
-  const sender = CONTACT_FROM || SMTP_USER;
-  if (!SMTP_HOST || !sender) return answer(503, { problem: 'off' });
-
-  const port = Number(SMTP_PORT) || 587;
-  try {
-    await createTransport({
-      host: SMTP_HOST,
-      port,
-      secure: port === 465,
-      auth: SMTP_USER ? { user: SMTP_USER, pass: SMTP_PASS } : undefined,
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 15_000,
-    }).sendMail({
-      from: { name: 'Portfolio', address: sender },
-      to: CONTACT_TO || ME.email,
-      replyTo: { name: letter.name, address: letter.email },
-      subject: `Message from ${letter.name}`,
-      text: `${letter.message}\n\n${letter.name}\n${letter.email}\n`,
-    });
-  } catch (error) {
-    // The reason goes in the server's log. Never the letter itself.
-    console.error('A contact message could not be sent:', error instanceof Error ? error.message : error);
-    return answer(502, { problem: 'failed' });
-  }
-  return answer(200, { sent: true });
+  // It's emailed to me and kept for the admin page. One of the two is enough for it to have arrived.
+  const ways = [canMail() && mail(letter), hasDatabase() && keep(letter)].filter((way) => way !== false);
+  if (!ways.length) return answer(503, { problem: 'off' });
+  const done = await Promise.allSettled(ways);
+  // The reason goes in the server's log. Never the letter itself.
+  for (const one of done) if (one.status === 'rejected') console.error('A contact message could not be sent or kept:', one.reason instanceof Error ? one.reason.message : one.reason);
+  return done.some(({ status }) => status === 'fulfilled') ? answer(200, { sent: true }) : answer(502, { problem: 'failed' });
 }
