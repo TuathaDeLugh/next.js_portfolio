@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, ColorManagement, DataTexture, DoubleSide, LinearFilter, type Object3D, RepeatWrapping, RGFormat, ShaderMaterial, type Side, Vector2, Vector3, Vector4 } from 'three';
+import type { Quality } from './quality';
 import type { Ball } from './shy';
 
 // Every colour in the forest is mixed the way a painter sees it on screen, so what is typed is what is shown.
@@ -74,7 +75,7 @@ function createGrain() {
 }
 
 /** The light and the weather, shared by everything that's drawn. */
-export function createAir() {
+export function createAir(quality: Quality = 'plain') {
   const five = () => LEVELS.map(() => new Color());
   const uniforms = {
     uTime: { value: 0 },
@@ -93,15 +94,25 @@ export function createAir() {
     uQuiet: { value: [0, 1].map(() => new Vector4(-9999, -9999, 1, 1)) },
     /** The colour behind the words, and how strongly it settles there. */
     uCalm: { value: new Vector4(1, 1, 1, 0) },
+    /** 1 while the page stands at a screenshot, which the calm then leaves alone. */
+    uSpare: { value: 0 },
     uScreen: { value: new Vector2(1, 1) },
     /** 1 when mist covers everything, for a place that isn't ready to be seen. */
     uVeil: { value: 0 },
     /** 1 when the forest is an ink drawing on paper, for the field notes. */
     uInk: { value: 0 },
+    /** 1 while the forest is painted for the finishing pass, and 0 when it goes straight to the screen. */
+    uSheet: { value: 0 },
+    /** How much of the light in the air the finishing pass paints, so that nothing else paints it as well. */
+    uAired: { value: 0 },
+    /** Small lights that fall on what's next to them, such as fireflies: where, and how bright. Only the finishing pass reads them. */
+    uLamp: { value: Array.from({ length: 8 }, () => new Vector4()) },
     /** The last three shakes: where, and when. */
     uShake: { value: [0, 1, 2].map(() => new Vector4(0, 0, 0, -99)) },
   };
   return {
+    /** How much detail everything that's built with this air may have. It never changes, because the forest is never built again. */
+    quality,
     uniforms,
     /** `night` is 0 by day and 1 at night. Dusk, in between, warms up on the way. */
     setNight(night: number) {
@@ -126,6 +137,7 @@ uniform vec3 uMist[5];
 uniform vec3 uBeam[5];
 uniform vec4 uQuiet[2];
 uniform vec4 uCalm;
+uniform float uSpare;
 uniform vec2 uScreen;
 uniform vec4 uShake[3];
 
@@ -171,11 +183,13 @@ vec3 wind(vec3 root, float flex, float phase) {
 /** How much mist lies between the eye and something. It comes in clear steps, like layers of paint. root is the whole plant or animal, so one thing is one layer. */
 float mistFor(vec3 root, vec3 world) {
   float d = length(vec2(distance(root.xz, uEye.xz), (world.y - uEye.y) * 0.7));
-  float m = 1.0 - exp(-max(0.0, d - 3.0) * uThick);
+  // It drifts past in banks that lie higher here and lower there.
+  float bank = noise(world.xz * 0.06 + vec2(0.0, world.y * 0.12) + uTime * 0.02);
+  float m = 1.0 - exp(-max(0.0, d - 3.0) * uThick * (0.72 + 0.56 * bank));
   float s = m * 7.0;
   m = mix(m, (floor(s) + smoothstep(0.3, 0.7, fract(s))) / 7.0, 0.65);
   // Seen from above, mist fills the forest like a lake.
-  float shore = 41.0 + 1.6 * noise(world.xz * 0.06 + uTime * 0.02);
+  float shore = 41.0 + 1.6 * bank;
   float lake = 1.0 - exp(-max(0.0, shore - world.y) * 0.34);
   return clamp(1.0 - (1.0 - m) * (1.0 - lake * uAbove), 0.0, 1.0);
 }
@@ -184,22 +198,24 @@ float mistFor(vec3 root, vec3 world) {
 /** Light and mist for the fragment shader. Goes after COMMON. */
 export const LIGHT = /* glsl */ `
 uniform sampler2D uGrain;
-/** The same noise as in COMMON, looked up instead of worked out. Pixels use these. Corners keep the exact ones, because they move so slowly. */
+uniform float uSheet;
+/** The same noise as in COMMON, looked up instead of worked out. The lookup names its level of detail, so it may stand in a branch. Pixels use these. Corners keep the exact ones, because they move so slowly. */
 float quickNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
-  return texture2D(uGrain, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0).x;
+  return textureLod(uGrain, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, 0.0).x;
 }
 float quickNoise3(vec3 p) {
   vec3 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
-  vec2 two = texture2D(uGrain, (i.xy + vec2(37.0, 17.0) * i.z + f.xy + 0.5) / 256.0).xy;
+  vec2 two = textureLod(uGrain, (i.xy + vec2(37.0, 17.0) * i.z + f.xy + 0.5) / 256.0, 0.0).xy;
   return mix(two.x, two.y, f.z);
 }
 #define noise quickNoise
 #define noise3 quickNoise3
 /** Spots of sun that come through the leaves. 0 to 1. */
 float dapple(vec3 world) {
-  vec2 p = world.xz + world.y * uSun.xz * 1.4;
+  // The light leans with the sun, but not as low: it comes through where the leaves are thinnest.
+  vec2 p = world.xz - world.y * uSun.xz * 0.72;
   float drift = uTime * 0.05;
   float d = noise(p * 0.8 + drift) * 0.62 + noise(p * 2.1 - drift) * 0.38;
   return smoothstep(0.52, 0.74, d);
@@ -231,7 +247,7 @@ float calmHere() {
   float b = length(max(abs(gl_FragCoord.xy - uQuiet[1].xy) - uQuiet[1].zw, 0.0));
   return (1.0 - smoothstep(0.0, 0.2, min(a, b) / uScreen.y + ragged)) * uCalm.a;
 }
-/** 1 where something keeps its own colours in the field notes, such as a screenshot. */
+/** 1 where something keeps its own colours in the field notes, such as a screenshot. At its own stop the calm spares it as well. */
 float keeps = 0.0;
 /** The field notes: a thin wash, two directions of hatching for the shade and a line where a surface turns away. Mist thins the ink. */
 vec3 inked(float tone, float change, vec3 across, vec3 upwards, float mist, vec3 world) {
@@ -247,7 +263,7 @@ vec3 inked(float tone, float change, vec3 across, vec3 upwards, float mist, vec3
   float ink = clamp(dark * 0.24 + min(lines, 1.0) * 0.5 + min(outline, 1.0) * 0.55, 0.0, 0.92);
   return mix(PAPER, INK, ink * pow(1.0 - clamp(max(mist, uVeil), 0.0, 1.0), 1.25));
 }
-/** The last step of every shader: the mist, and the calm behind the words. */
+/** The last step of every shader: the mist, and the calm behind the words. For the finishing pass its alpha says how far it may be touched: not at all where a thing keeps its own colours. */
 vec4 air(vec3 colour, float mist, vec3 world) {
   // Slopes and lookups stay outside the branch. With one of them inside, Windows runs both sides for every pixel, and the forest at half the speed.
   float tone = dot(colour, vec3(0.3, 0.59, 0.11)) * (1.0 + 1.3 * uNight), change = fwidth(tone);
@@ -258,8 +274,8 @@ vec4 air(vec3 colour, float mist, vec3 world) {
   vec3 m = byHeight(uMist, mix(uEye.y, world.y, 0.6));
   m += byHeight(uBeam, uEye.y) * glow * 0.16 * (1.0 - uNight * 0.7);
   colour = mix(mix(colour, m, max(mist, uVeil)), drawn, uInk * (1.0 - keeps));
-  colour = mix(colour, uCalm.rgb, calmHere());
-  return vec4(colour, 1.0);
+  colour = mix(colour, uCalm.rgb, calmHere() * (1.0 - keeps * uSpare));
+  return vec4(clamp(colour, 0.0, 1.0), 1.0 - keeps * uSheet);
 }
 `;
 
