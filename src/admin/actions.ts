@@ -1,10 +1,10 @@
 'use server';
 
-import { createHash, randomUUID } from 'node:crypto';
-import { Binary } from 'mongodb';
+import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { FILES, type Site } from '../content/live';
+import { drop, get, idOf, put } from '../server/bucket';
 import { hasDatabase, letters, uploads, versions } from '../server/db';
 import { isOwner, signIn, signOut } from '../server/owner';
 import { pack, unpack } from '../server/pack';
@@ -18,10 +18,11 @@ const DAY = 86_400_000;
 const LOST = 'You’re signed out. Open this page in another tab, sign in there, and try again here.';
 const NO_DATABASE = 'There’s no database yet. Put its address in MONGO_URI.';
 const DOWN = 'The database didn’t answer. Nothing was saved. Try again in a minute.';
+const NO_BUCKET = 'The bucket didn’t take that file. Try again in a minute.';
 /** The reason goes in the server's log, and words for a person come back. */
-const failed = (what: string, error: unknown) => {
+const failed = (what: string, error: unknown, problem = DOWN) => {
   console.error(`${what}:`, error instanceof Error ? error.message : error);
-  return { problem: DOWN };
+  return { problem };
 };
 
 export async function enter(_: string, form: FormData) {
@@ -48,7 +49,11 @@ async function keep(site: Site, what: string) {
     if (old.length) await all.deleteMany({ _id: { $in: old.map(({ _id }) => _id) } });
     const used = JSON.stringify(await all.find({}, { projection: { site: 1 } }).toArray()).match(/(?<=\/files\/)[0-9a-f]{32}/g) ?? [];
     // A day, because an upload comes before the save that uses it.
-    await (await uploads()).deleteMany({ _id: { $nin: used }, at: { $lt: new Date(Date.now() - DAY) } });
+    const files = await uploads();
+    const unused = await files.find({ _id: { $nin: used }, at: { $lt: new Date(Date.now() - DAY) } }, { projection: { path: 1 } }).toArray();
+    // The bucket first. If it doesn't answer, they're still listed here for the next time.
+    await drop(unused.flatMap(({ path }) => path ?? []));
+    if (unused.length) await files.deleteMany({ _id: { $in: unused.map(({ _id }) => _id) } });
   } catch (error) {
     failed('Old versions could not be tidied away', error);
   }
@@ -99,9 +104,18 @@ export async function upload(form: FormData): Promise<{ url?: string; problem?: 
   const bytes = Buffer.from(await file.arrayBuffer());
   const type = typeOf(bytes);
   if (!type || (form.get('want') === 'pdf') !== (type === 'application/pdf')) return { problem: form.get('want') === 'pdf' ? 'That isn’t a PDF.' : 'That isn’t a picture I can use. Try a JPEG, PNG or WebP.' };
-  const _id = createHash('sha256').update(bytes).digest('hex').slice(0, 32);
+  const _id = idOf(bytes);
   try {
-    await (await uploads()).updateOne({ _id }, { $set: { at: new Date() }, $setOnInsert: { type, bytes: new Binary(bytes) } }, { upsert: true });
+    const files = await uploads();
+    const known = await files.findOne({ _id });
+    let path = known?.path;
+    try {
+      // Sent again when the one in the bucket was lost or changed.
+      if (!(path && (await get(path, _id)))) path = await put(bytes, type);
+    } catch (error) {
+      return failed('A file could not be put in the bucket', error, NO_BUCKET);
+    }
+    await files.updateOne({ _id }, { $set: { at: new Date(), type, ...(path && { path }) } }, { upsert: true });
     return { url: `/files/${_id}` };
   } catch (error) {
     return failed('A file could not be kept', error);

@@ -44,7 +44,7 @@ A personal portfolio for Umang Sailor: several pages, all standing in one rainfo
 
 In Edge on an i7-8700 with Intel UHD 630, production build, 1440×900 unless it says otherwise.
 - Every page, the four moments, the animals, music, settings, contact form, sitemap, still pictures and link previews are built.
-- 130 tests pass, including the one that nothing solid stands in the camera's shaft.
+- 137 tests pass, including the one that nothing solid stands in the camera's shaft.
 - `npm run walk`: every page through its links, back, forward, and two links in one flight. Same canvas, no reload, no second loader, no errors.
 - One push of the wheel at a time reaches every stop from Home to Contact, and a push up goes back.
 - Every address opens alone and after a refresh. 320 px fits. The keyboard reaches everything with a visible focus.
@@ -71,8 +71,11 @@ Added on 1 January 2027, when the owner asked for it back. README.md says how to
 - The owner found the first version too bland. It now has an overview, icons, the still pictures of the forest behind the menu, titles and sign-in page, and thumbnails in the lists. Anything that deletes or replaces something asks first, in a popup (`src/admin/Sure.tsx`).
 - Projects and earlier projects are on one part of it, and each can be moved to the other list (`src/admin/move.ts`). An earlier project carries its whole self along in `was`, for the way back. `latest()` takes that off, so visitors never get it.
 - The shaft stays clear with 1, 2, 5 and 8 projects. Only six were looked at in pictures.
-- With the database down, pages that were already made stay up. `/admin` and uploads answer 500.
-- The owner still has to run `npm run password`, and add `MONGO_URI` and `ADMIN_PASSWORD_HASH` to the host. Nothing was ever saved in the owner's real database.
+- With the database down, pages that were already made stay up. `/admin` and uploads answer 500. With the bucket down, a picture nobody kept a copy of answers 502.
+- **The bucket.** The owner asked for uploads and the built-in pictures to be in their own bucket, bucket.umangsailor.com. Both are, in `portfolio/forest`, and `/files/<id>` reads them from there. The old site's files are in `portfolio/projects`. The still pictures, link previews and icons stay with the code, because `npm run stills` makes them for each build.
+- One upload from before is in the bucket and also still in the database, for a deployment with the older code. Its `bytes` can go once the new code is live.
+- **The bucket is open**: anyone can list, replace and delete files. It needs a key on its server. Then set `BUCKET_KEY` here and on the host.
+- The owner still has to run `npm run password`, and add `MONGO_URI` and `ADMIN_PASSWORD_HASH` to the host. The owner's real database has saved versions since 1 January 2027.
 - A project added there uses the still picture and link preview of `/work`, because `npm run stills` only makes them for what the code knows.
 - Links to other sites open in a new tab where there's a mouse, and in the same tab on phones.
 

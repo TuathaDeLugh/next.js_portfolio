@@ -40,7 +40,22 @@ Every message is also kept in the inbox on the admin page, once there's a databa
 npm run password   # asks for a password and puts its hash in .env.local
 ```
 
-It needs `MONGO_URI` and `ADMIN_PASSWORD_HASH` in `.env.local`, and the same two in the host's environment variables. Everything it keeps is in the collections `forest_versions`, `forest_uploads` and `forest_letters`.
+It needs `MONGO_URI` and `ADMIN_PASSWORD_HASH` in `.env.local`, and the same two in the host's environment variables. What it keeps is in the collections `forest_versions`, `forest_uploads` and `forest_letters`.
+
+## Pictures
+
+Pictures and PDFs are in the bucket at `bucket.umangsailor.com`, in `portfolio/forest`. The site hands them out itself, at `/files/` and a name made from what's in the file, and refuses one that was changed in the bucket. `forest_uploads` notes where each upload is.
+
+| Name | What it is |
+| --- | --- |
+| `BUCKET_URL` | Another bucket with the same API. `https://bucket.umangsailor.com` if left out. |
+| `BUCKET_KEY` | Sent as `Authorization: Bearer ...`. The bucket doesn't ask for one yet. |
+
+The pictures the site starts with have their originals in `src/content/images`. This sends the ones that are missing or were changed in the bucket:
+
+```bash
+npm run pictures
+```
 
 ## Change the words in the code
 
@@ -60,5 +75,5 @@ These drive the Chrome or Edge that's already installed. Set `SITE` to where the
 npm run walk                                   # every link, back and forward: same canvas, no reload
 node scripts/modes.ts <folder> direct still    # refresh, Motion off and more; the file lists every part
 node scripts/speed.ts 1440x900 . about work    # frame rates at rest
-PASSWORD=... node scripts/admin.ts <folder>    # the whole admin page, on an empty database of its own
+PASSWORD=... node scripts/admin.ts <folder>    # the whole admin page, on an empty database and a bucket of its own
 ```

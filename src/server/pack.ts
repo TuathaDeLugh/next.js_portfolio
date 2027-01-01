@@ -11,7 +11,7 @@ function each(value: unknown, change: (one: Record<string, unknown>) => unknown)
   return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, each(one, change)]));
 }
 
-/** Ready to keep: a picture that comes with the code is kept by its name, because its address changes with every build. */
+/** Ready to keep: a picture that comes with the code is kept by its name, because its address changes when the picture does. */
 export function pack(site: Site) {
   const names = new Map(Object.entries(PICTURES).map(([name, { src }]) => [src, name]));
   return each(site, (one) => (typeof one.src === 'string' && names.has(one.src) ? { picture: names.get(one.src) } : one)) as Record<string, unknown>;

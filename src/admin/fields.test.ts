@@ -6,7 +6,7 @@ import { blank, checkPart, fieldOf, PARTS } from './fields';
 
 const part = (id: string) => PARTS.find((one) => one.id === id)!;
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
-/** A test has no built pictures, so every one of them becomes an uploaded one. */
+/** Every picture becomes an uploaded one, so none of them is kept by its name. */
 const site: Site = JSON.parse(JSON.stringify(FILES), (key, value) => (key === 'shot' || key === 'picture' ? { src: `/files/${'a'.repeat(32)}`, width: 1600, height: 900 } : value));
 
 describe('the fields of the admin page', () => {
