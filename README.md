@@ -30,11 +30,21 @@ Copy `.env.example` to `.env.local` and fill in an SMTP account.
 | `CONTACT_TO` | Where they land. The address in `src/content/me.ts` if left out. |
 | `SITE_URL` | The site's public address, for link previews and the sitemap. |
 
-Until `SMTP_HOST` is set, the form offers the visitor's own mail app instead.
+Every message is also kept in the inbox on the admin page, once there's a database. Without `SMTP_HOST` it's only kept there. With neither, the form offers the visitor's own mail app instead.
 
-## Change the words
+## The admin page
 
-Everything that's written on the site is in `src/content`: `me.ts`, `jobs.ts`, `projects.ts` and `pages.ts`. A new project there gets its own leaf, page and flower.
+`/admin` changes every word, project, job, link and picture without touching the code. Saving shows on the site at once, and the forest grows a leaf and a flower for each project. It also has the inbox, and the last 40 versions to go back to.
+
+```bash
+npm run password   # asks for a password and puts its hash in .env.local
+```
+
+It needs `MONGO_URI` and `ADMIN_PASSWORD_HASH` in `.env.local`, and the same two in the host's environment variables. Everything it keeps is in the collections `forest_versions`, `forest_uploads` and `forest_letters`.
+
+## Change the words in the code
+
+The words the site starts with are in `src/content`: `me.ts`, `jobs.ts`, `projects.ts` and `pages.ts`. Once something was saved on the admin page, the saved words are shown instead, and changes to these files only show after "Go back to this" under "What the code says" in Earlier versions.
 
 After a change to how a page looks, make its still pictures and link previews again, with the site running:
 
@@ -50,4 +60,5 @@ These drive the Chrome or Edge that's already installed. Set `SITE` to where the
 npm run walk                                   # every link, back and forward: same canvas, no reload
 node scripts/modes.ts <folder> direct still    # refresh, Motion off and more; the file lists every part
 node scripts/speed.ts 1440x900 . about work    # frame rates at rest
+PASSWORD=... node scripts/admin.ts <folder>    # the whole admin page, on an empty database of its own
 ```

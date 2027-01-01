@@ -44,7 +44,7 @@ A personal portfolio for Umang Sailor: several pages, all standing in one rainfo
 
 In Edge on an i7-8700 with Intel UHD 630, production build, 1440×900 unless it says otherwise.
 - Every page, the four moments, the animals, music, settings, contact form, sitemap, still pictures and link previews are built.
-- 109 tests pass, including the one that nothing solid stands in the camera's shaft.
+- 125 tests pass, including the one that nothing solid stands in the camera's shaft.
 - `npm run walk`: every page through its links, back, forward, and two links in one flight. Same canvas, no reload, no second loader, no errors.
 - One push of the wheel at a time reaches every stop from Home to Contact, and a push up goes back.
 - Every address opens alone and after a refresh. 320 px fits. The keyboard reaches everything with a visible focus.
@@ -64,6 +64,15 @@ On 1 January 2027 the owner asked for a **high-detail, over-engineered 3D world*
 5. Not looked at since the merge: every later stop, field notes, and phones (except the opening). Contrast on phones was measured before the merge only.
 6. The finishing pass has no shadow map, only shade between near things. The macaws are as they were.
 7. Never tried: a real phone, Firefox and Safari, a real mail account, the music by ear.
+
+### The admin page
+Added on 1 January 2027, when the owner asked for it back. README.md says how to use it. MongoDB and an inbox were the owner's choice, and `mongodb` is the only new package.
+- `scripts/admin.ts` passes: sign-in, all parts at 320 px, adding a project with a picture, a new name, a refused address, the forest with six leaves, a visitor from before the save, the inbox, going back, and saving while signed out. It ran on a local database made for it.
+- The shaft stays clear with 1, 2, 5 and 8 projects. Only six were looked at in pictures.
+- With the database down, pages that were already made stay up. `/admin` and uploads answer 500.
+- The owner still has to run `npm run password`, and add `MONGO_URI` and `ADMIN_PASSWORD_HASH` to the host. Nothing was ever saved in the owner's real database.
+- A project added there uses the still picture and link preview of `/work`, because `npm run stills` only makes them for what the code knows.
+- Links to other sites open in a new tab where there's a mouse, and in the same tab on phones.
 
 ### The opening
 `Loader.tsx` shows a tree that grows with the real loading steps (`lib/loading.ts`), then opens onto the forest. `lib/sprout.ts` draws it, in a worker (`lib/sprouter.ts`) where there can be one. Skip, Escape or Tab ends it, and after 15 s it ends by itself. If no script ever runs, CSS takes it away after 7 s. Its class is `sprouting`, because `/work` already has an `opening`.
@@ -87,4 +96,4 @@ RTX 3060, rich: 143 to 145 fps on Home, About and Work, with 1.6 to 2.4 million 
 - Does the LinkedIn link open the right profile? It was never tested.
 - Left out because nothing backed them up: "15+ projects", "3+ years" and "24 hours". The phone number was left out too. Should any come back?
 - `blogforge.umangsailor.com` and `spiritedscore.umangsailor.com` didn't resolve, so the site links to `blogforge.in` and `spiritedscore.vercel.app`. Is that right?
-- The old admin pages and database code aren't on this branch. Are they still needed?
+- The old site's collections are still in the database. Can they go once this site is live?
