@@ -42,8 +42,7 @@ export async function createWorld(options: Options) {
   renderer.outputColorSpace = LinearSRGBColorSpace;
   renderer.toneMapping = NoToneMapping;
   renderer.info.autoReset = true;
-  // Reading a shader's log makes the page wait for the graphics driver. Only worth it while building the forest.
-  renderer.debug.checkShaderErrors = process.env.NODE_ENV !== 'production';
+  // three.js reads each shader's log as it's made, which waits for the driver. Leave that on: without it the whole wait lands in the first flight.
   const small = Math.min(window.innerWidth, window.innerHeight) < 620;
 
   const air = createAir();
@@ -170,15 +169,27 @@ export async function createWorld(options: Options) {
 
   const tiny = new WebGLRenderTarget(8, 8);
   const stand = new Scene();
+  /** What nobody is waiting for stands still while the camera flies. */
+  async function rest(hurry: () => boolean) {
+    while (flight && !hurry() && !lost) await new Promise((done) => setTimeout(done, 60));
+  }
   /** Sends new things to the graphics card and draws each of them once where nobody sees it, so the first real frame has nothing left to do. */
   async function rehearse(fresh: readonly Object3D[], hurry: () => boolean, onShare?: (share: number) => void) {
     if (lost) return;
     const was = fresh.map((o) => o.visible);
     fresh.forEach((o) => (o.visible = true));
-    await Promise.race([Promise.all(fresh.map((o) => renderer.compileAsync(o, camera, scene))), new Promise((done) => setTimeout(done, 9000))]);
+    const late = performance.now() + 9000;
+    for (let i = 0; i < fresh.length; i++) {
+      await rest(hurry);
+      // One at a time in the background, and all that's left at once when somebody is waiting.
+      const batch = hurry() ? fresh.slice(i) : [fresh[i]];
+      await Promise.race([Promise.all(batch.map((o) => renderer.compileAsync(o, camera, scene))), new Promise((done) => setTimeout(done, Math.max(0, late - performance.now())))]);
+      if (batch.length > 1) break;
+    }
     fresh.forEach((o, i) => (o.visible = was[i]));
     let began = performance.now();
     for (let i = 0; i < fresh.length; i++) {
+      await rest(hurry);
       if (lost) return;
       const object = fresh[i];
       const parent = object.parent;
@@ -920,6 +931,6 @@ export type World = Awaited<ReturnType<typeof createWorld>>;
 /** What the mist behind the words is painted with, and how thickly. */
 const CALM = {
   dark: { colour: [0.945, 0.915, 0.82], strong: 0.72 },
-  pale: { colour: [0.165, 0.24, 0.2], strong: 0.74 },
+  pale: { colour: [0.165, 0.24, 0.2], strong: 0.78 },
   contact: { colour: [0.085, 0.175, 0.21], strong: 0.7 },
 };

@@ -30,8 +30,9 @@ try {
       // A list of its own, because the one before may still be running.
       const mine: (typeof w)['__seen'] = (w.__seen = []);
       const began = performance.now();
-      const look = () => {
-        mine.push({ t: performance.now() - began, y: w.__forest().pose.y, loader: !!document.querySelector('.loader') });
+      // The frame's own time, which is what the camera goes by.
+      const look = (now: number) => {
+        mine.push({ t: now - began, y: w.__forest().pose.y, loader: !!document.querySelector('.loader') });
         if (performance.now() - began < 3600) requestAnimationFrame(look);
       };
       requestAnimationFrame(look);

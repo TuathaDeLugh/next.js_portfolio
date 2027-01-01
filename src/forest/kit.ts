@@ -231,7 +231,7 @@ float calmHere() {
   float b = length(max(abs(gl_FragCoord.xy - uQuiet[1].xy) - uQuiet[1].zw, 0.0));
   return (1.0 - smoothstep(0.0, 0.2, min(a, b) / uScreen.y + ragged)) * uCalm.a;
 }
-/** 1 where something keeps its own colours whatever lies over the rest, such as a screenshot: no ink, and no calm behind the words. */
+/** 1 where something keeps its own colours in the field notes, such as a screenshot. */
 float keeps = 0.0;
 /** The field notes: a thin wash, two directions of hatching for the shade and a line where a surface turns away. Mist thins the ink. */
 vec3 inked(float tone, float change, vec3 across, vec3 upwards, float mist, vec3 world) {
@@ -258,7 +258,7 @@ vec4 air(vec3 colour, float mist, vec3 world) {
   vec3 m = byHeight(uMist, mix(uEye.y, world.y, 0.6));
   m += byHeight(uBeam, uEye.y) * glow * 0.16 * (1.0 - uNight * 0.7);
   colour = mix(mix(colour, m, max(mist, uVeil)), drawn, uInk * (1.0 - keeps));
-  colour = mix(colour, uCalm.rgb, calmHere() * (1.0 - keeps));
+  colour = mix(colour, uCalm.rgb, calmHere());
   return vec4(colour, 1.0);
 }
 `;

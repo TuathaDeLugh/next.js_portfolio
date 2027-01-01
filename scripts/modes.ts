@@ -1,4 +1,5 @@
 // Checks the site in every state it has to work in. Each part is separate, so several can run at the same time.
+// PAGES=work,contact limits the parts that look at the main pages.
 //   node scripts/modes.ts <folder for pictures> <part>...     direct still nogl noscript narrow keys wheel contrast contrastphone notes
 import { launch, sleep } from './browser.ts';
 
@@ -100,6 +101,9 @@ async function contrast(browser: Browser, width: number, height: number) {
         }),
       );
 }
+
+const ONLY = process.env.PAGES?.split(',');
+if (ONLY) MAIN.splice(0, MAIN.length, ...ONLY);
 
 const checks: Record<string, (browser: Browser) => Promise<void>> = {
   /** Every address by itself, and again after a refresh. */
