@@ -80,7 +80,7 @@ Added on 1 January 2027, when the owner asked for it back. README.md says how to
 The owner asked for more of them, close by. `createCloseBy()` in `macaws.ts` makes two flocks: blue-and-yellow macaws that wheel over the kapok, and cobalt-winged parakeets that cross above and rise over any macaw in their way. On a phone both fly in the sky above the name. Two more toucans sit on the limb. The flocks stay away at night. Measured with them, at rest: 143 to 145 fps on the RTX (1440 and 390 px wide), 72 on the UHD 770 for Home and Contact, as before.
 
 ### Branches
-`develop` is the one that gets deployed. On 1 January 2027 this branch was merged into the local `develop`, with this branch's files only and the old history kept. The owner then said yes to adding the birds and pushing it. Ask again before the next push. The host needs `MONGO_URI` and `ADMIN_PASSWORD_HASH`.
+The owner calls `develop` the deployment branch, but Vercel only makes a preview of it. umangsailor.com is built from `master`, which still has the old site (8439c4b, May 2026). On 1 January 2027 this branch was merged into the local `develop`, with this branch's files only and the old history kept. The owner then said yes to adding the birds and pushing it. Ask again before the next push. The host needs `MONGO_URI` and `ADMIN_PASSWORD_HASH`.
 
 ### The opening
 `Loader.tsx` shows a tree that grows with the real loading steps (`lib/loading.ts`), then opens onto the forest. `lib/sprout.ts` draws it, in a worker (`lib/sprouter.ts`) where there can be one. Skip, Escape or Tab ends it, and after 15 s it ends by itself. If no script ever runs, CSS takes it away after 7 s. Its class is `sprouting`, because `/work` already has an `opening`.
