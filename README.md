@@ -1,45 +1,64 @@
-<h1 align="center" id="title">Umang Sailor portfolio</h1>
+# Umang Sailor's portfolio
 
-<p align="center"><img src="https://raw.githubusercontent.com/TuathaDeLugh/trynew/master/public/readme.png" alt="project-image"></p>
+Several pages standing in one rainforest. A single three.js scene runs behind every page and never stops: following a link flies the camera through the trees while the words change. The work, the story and the contact form are ordinary HTML on top, so the site also reads without WebGL and without JavaScript.
 
-<p id="description">personal portfolio website for umang Sailor</p>
+Next.js (App Router), React, TypeScript, three.js, plain CSS and Vitest.
 
-<h2>🚀 Demo</h2>
+## Run it
 
-[https://umangsailor-try.vercel.app/](https://umangsailor-try.vercel.app/)
+Needs Node 24 or newer.
 
-  
-  
-<h2>🧐 Features</h2>
-
-Here're some of the project's best features:
-
-*   Compatable for all screen size
-*   pages content can control by admin
-*   optimized
-
-<h2>🛠️ Installation Steps:</h2>
-
-<p>1. install all packages</p>
-
-```
-npm i
+```bash
+npm install
+npm run dev        # http://localhost:3000
 ```
 
-<p>2. add .env file</p>
-
-<p>3. start server</p>
-
-```
-npm run dev
+```bash
+npm run build && npm start
+npm run typecheck
+npm test
 ```
 
-  
-  
-<h2>💻 Built with</h2>
+## Contact form
 
-Technologies used in the project:
+Copy `.env.example` to `.env.local` and fill in an SMTP account.
 
-<img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/javascript/javascript-original.svg" height="40" width="52" alt="javascript logo"  />
-<img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/nextjs/nextjs-original.svg" height="40" width="52" alt="nextjs logo"  />
-<img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/tailwindcss/tailwindcss-original-wordmark.svg" height="40" width="52" alt="tailwindcss logo"  />
+| Name | What it is |
+| --- | --- |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | The mail account that sends. Port 587, or 465 for TLS from the start. |
+| `CONTACT_FROM` | Who messages come from. `SMTP_USER` if left out. |
+| `CONTACT_TO` | Where they land. The address in `src/content/me.ts` if left out. |
+| `SITE_URL` | The site's public address, for link previews and the sitemap. |
+
+Every message is also kept in the inbox on the admin page, once there's a database. Without `SMTP_HOST` it's only kept there. With neither, the form offers the visitor's own mail app instead.
+
+## The admin page
+
+`/admin` changes every word, project, job, link and picture without touching the code. Saving shows on the site at once, and the forest grows a leaf and a flower for each project. It also has the inbox, and the last 40 versions to go back to.
+
+```bash
+npm run password   # asks for a password and puts its hash in .env.local
+```
+
+It needs `MONGO_URI` and `ADMIN_PASSWORD_HASH` in `.env.local`, and the same two in the host's environment variables. Everything it keeps is in the collections `forest_versions`, `forest_uploads` and `forest_letters`.
+
+## Change the words in the code
+
+The words the site starts with are in `src/content`: `me.ts`, `jobs.ts`, `projects.ts` and `pages.ts`. Once something was saved on the admin page, the saved words are shown instead, and changes to these files only show after "Go back to this" under "What the code says" in Earlier versions.
+
+After a change to how a page looks, make its still pictures and link previews again, with the site running:
+
+```bash
+SITE=http://localhost:3000 npm run stills
+```
+
+## Check it in a browser
+
+These drive the Chrome or Edge that's already installed. Set `SITE` to where the site runs.
+
+```bash
+npm run walk                                   # every link, back and forward: same canvas, no reload
+node scripts/modes.ts <folder> direct still    # refresh, Motion off and more; the file lists every part
+node scripts/speed.ts 1440x900 . about work    # frame rates at rest
+PASSWORD=... node scripts/admin.ts <folder>    # the whole admin page, on an empty database of its own
+```

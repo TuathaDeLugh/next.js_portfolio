@@ -1,44 +1,35 @@
 {
-  "name": "trynew",
+  "name": "portfolio",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
-    "type-check": "tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run --dir src",
+    "walk": "node scripts/walk.ts",
+    "stills": "node scripts/stills.ts",
+    "password": "node scripts/password.ts"
   },
   "dependencies": {
-    "@ducanh2912/next-pwa": "^10.2.9",
-    "@gsap/react": "^2.1.2",
-    "autoprefixer": "^10.4.20",
-    "bcryptjs": "^3.0.3",
-    "dotenv": "^16.4.7",
-    "formik": "^2.4.9",
-    "gsap": "^3.15.0",
-    "mongoose": "^8.12.0",
-    "next": "16.3.6",
-    "next-auth": "^4.24.15",
-    "nodemailer": "^7.0.7",
-    "postcss": "^8.5.3",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "react-hot-toast": "^2.6.1",
-    "react-icons": "^5.5.0",
-    "react-quill-new": "^3.8.3",
-    "tailwindcss": "^3.4.17",
-    "typewriter-effect": "^2.22.0",
-    "yup": "^1.7.1"
+    "@fontsource-variable/bricolage-grotesque": "^6.0.3",
+    "@fontsource-variable/literata": "^6.0.3",
+    "mongodb": "^8.0.0",
+    "next": "^16.5.3",
+    "nodemailer": "^11.4.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
   },
   "devDependencies": {
-    "@types/bcryptjs": "^2.4.6",
-    "@types/node": "^22.13.10",
-    "@types/nodemailer": "^6.4.17",
-    "@types/react": "^19.0.10",
-    "@types/react-dom": "^19.0.4",
-    "eslint": "^9.21.0",
-    "eslint-config-next": "16.3.6",
-    "typescript": "^5.8.2"
-  }
+    "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "type": "module"
 }
