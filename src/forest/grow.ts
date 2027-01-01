@@ -3,7 +3,7 @@ import { JOBS, PROJECTS } from '../content/live';
 import { createAnts } from './animals/ants';
 import { createFrog } from './animals/frog';
 import { antRoad, createJaguar, TRUNK } from './animals/jaguar';
-import { createMacaws } from './animals/macaws';
+import { createCloseBy, createMacaws } from './animals/macaws';
 import { createMorphos } from './animals/morphos';
 import { createSloth, STEM } from './animals/sloth';
 import { createToucan } from './animals/toucan';
@@ -539,6 +539,21 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
         add(flowers.group, new Sphere(v3(outside(YAW.home, 9, 2, 49)), 9), { step: (f) => flowers.step?.(f) });
         const macaws = homeOf('macaws');
         settle(macaws, createMacaws(air, { count: small ? 4 : 7, seed: 5, span: 110 }), 62);
+
+        // A pair of toucans further out on the limb, facing each other. At night that's past the edge of the picture.
+        for (const [right, way, seed] of [[4.35, 1, 21], [5.95, -1, 34]] as const) {
+          let t = 0;
+          while (t < 1 && curve.getPointAt(t).x > right) t += 0.005;
+          const at = curve.getPointAt(t).add(new Vector3(0, 0.04, 0));
+          const toucan = createToucan(air, { seed, bare: true });
+          toucan.group.scale.x = way;
+          sculptures?.dress('toucan', toucan);
+          settle({ who: 'toucan', yaw: YAW.home, x: at.x, y: at.y, z: at.z }, toucan, 1.5);
+        }
+      });
+      jobs.push(() => {
+        // Two flocks close by.
+        for (const { at, reach, birds } of createCloseBy(air, small)) settle({ who: 'macaws', yaw: YAW.home, x: at.x, y: at.y, z: at.z }, birds, reach);
       });
       return jobs;
     },

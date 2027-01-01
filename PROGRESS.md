@@ -44,7 +44,7 @@ A personal portfolio for Umang Sailor: several pages, all standing in one rainfo
 
 In Edge on an i7-8700 with Intel UHD 630, production build, 1440×900 unless it says otherwise.
 - Every page, the four moments, the animals, music, settings, contact form, sitemap, still pictures and link previews are built.
-- 128 tests pass, including the one that nothing solid stands in the camera's shaft.
+- 130 tests pass, including the one that nothing solid stands in the camera's shaft.
 - `npm run walk`: every page through its links, back, forward, and two links in one flight. Same canvas, no reload, no second loader, no errors.
 - One push of the wheel at a time reaches every stop from Home to Contact, and a push up goes back.
 - Every address opens alone and after a refresh. 320 px fits. The keyboard reaches everything with a visible focus.
@@ -62,7 +62,7 @@ On 1 January 2027 the owner asked for a **high-detail, over-engineered 3D world*
 3. A thin trunk shows a cut top at the lower right of the first stop of About.
 4. Experience is the heaviest page on built-in graphics, at 72 fps with 257,000 triangles. Plain About fell from 350,000 to 215,000.
 5. Not looked at since the merge: every later stop, field notes, and phones (except the opening). Contrast on phones was measured before the merge only.
-6. The finishing pass has no shadow map, only shade between near things. The macaws are as they were.
+6. The finishing pass has no shadow map, only shade between near things. The far macaws are as they were.
 7. Never tried: a real phone, Firefox and Safari, a real mail account, the music by ear.
 
 ### The admin page
@@ -75,6 +75,12 @@ Added on 1 January 2027, when the owner asked for it back. README.md says how to
 - The owner still has to run `npm run password`, and add `MONGO_URI` and `ADMIN_PASSWORD_HASH` to the host. Nothing was ever saved in the owner's real database.
 - A project added there uses the still picture and link preview of `/work`, because `npm run stills` only makes them for what the code knows.
 - Links to other sites open in a new tab where there's a mouse, and in the same tab on phones.
+
+### Birds on the first screen
+The owner asked for more of them, close by. `createCloseBy()` in `macaws.ts` makes two flocks: blue-and-yellow macaws that wheel over the kapok, and cobalt-winged parakeets that cross above and rise over any macaw in their way. On a phone both fly in the sky above the name. Two more toucans sit on the limb. The flocks stay away at night. Measured with them, at rest: 143 to 145 fps on the RTX (1440 and 390 px wide), 72 on the UHD 770 for Home and Contact, as before.
+
+### Branches
+`develop` is the one that gets deployed. On 1 January 2027 this branch was merged into the local `develop`, with this branch's files only and the old history kept. The owner then said yes to adding the birds and pushing it. Ask again before the next push. The host needs `MONGO_URI` and `ADMIN_PASSWORD_HASH`.
 
 ### The opening
 `Loader.tsx` shows a tree that grows with the real loading steps (`lib/loading.ts`), then opens onto the forest. `lib/sprout.ts` draws it, in a worker (`lib/sprouter.ts`) where there can be one. Skip, Escape or Tab ends it, and after 15 s it ends by itself. If no script ever runs, CSS takes it away after 7 s. Its class is `sprouting`, because `/work` already has an `opening`.
