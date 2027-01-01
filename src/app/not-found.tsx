@@ -1,13 +1,17 @@
-import type { Metadata } from 'next';
 import { Go, Place } from '../components/forest';
 import { Stop } from '../components/Stop';
-import { LOST, WAY } from '../content/pages';
+import { LOST, VERSION, WAY } from '../content/live';
+import { latest } from '../server/site';
 
-export const metadata: Metadata = { title: { absolute: LOST.title } };
+export async function generateMetadata() {
+  await latest();
+  return { title: { absolute: LOST.title } };
+}
 
-export default function NotFound() {
+export default async function NotFound() {
+  await latest();
   return (
-    <Place id="lost">
+    <Place id="lost" version={VERSION}>
       <Stop place="lost" id="lost">
         <div className="words" data-words>
           <h1 id="lost-title" tabIndex={-1}>

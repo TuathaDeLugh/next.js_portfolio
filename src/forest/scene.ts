@@ -1,5 +1,5 @@
 import { Frustum, ImageBitmapLoader, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Matrix4, type Mesh, NoToneMapping, type Object3D, PerspectiveCamera, Scene, Sphere, Texture, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget } from 'three';
-import { PROJECTS } from '../content/projects';
+import { PROJECTS } from '../content/live';
 import type { StepId } from '../lib/loading';
 import type { PageView } from '../lib/pilot';
 import { open as remember, opened, visited } from '../lib/visit';

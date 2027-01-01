@@ -1,8 +1,8 @@
 import type { MetadataRoute } from 'next';
-import { ME } from '../content/me';
-import { WAY } from '../content/pages';
-import { PROJECTS } from '../content/projects';
+import { ME, PROJECTS, WAY } from '../content/live';
+import { latest } from '../server/site';
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  await latest();
   return [...WAY.map(({ path }) => path), ...PROJECTS.map(({ id }) => `/work/${id}`)].map((path) => ({ url: path === '/' ? ME.url : `${ME.url}${path}` }));
 }

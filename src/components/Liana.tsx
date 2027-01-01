@@ -1,10 +1,7 @@
 'use client';
 
 import { type CSSProperties, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { JOBS } from '../content/jobs';
-import { ME } from '../content/me';
-import { ABOUT, CONTACT, EXPERIENCE, HOME, WAY, WORK } from '../content/pages';
-import { PROJECTS } from '../content/projects';
+import { ABOUT, CONTACT, EXPERIENCE, HOME, JOBS, ME, PROJECTS, WAY, whenRead, WORK } from '../content/live';
 import type { PlaceAt, StopAt } from '../forest/places';
 import { BEND, createRope, type Lay, layVine, type Part, smooth, type Spot, spread } from '../lib/vine';
 import { Go } from './forest';
@@ -35,21 +32,24 @@ const TIED: Record<string, { metres: number; strand: 0 | 1 }> = {
 };
 const sectionOf = (place: PlaceAt) => WAY.findIndex(({ path }) => path === place.path || (path !== '/' && place.path.startsWith(`${path}/`)));
 
-const NAMES: Record<string, string> = {
-  hello: ME.name,
-  selected: HOME.selected.title,
-  onward: HOME.onward.title,
-  who: 'Who I am',
-  does: ABOUT.does.title,
-  skills: ABOUT.skills.title,
-  how: ABOUT.how.title,
-  smaller: WORK.smaller.title,
-  rings: `The years since ${JOBS[0].from.slice(0, 4)}`,
-  education: EXPERIENCE.education,
-  write: CONTACT.heading,
-  story: 'The full story',
-  next: 'The next project',
-};
+let NAMES: Record<string, string> = {};
+whenRead(() => {
+  NAMES = {
+    hello: ME.name,
+    selected: HOME.selected.title,
+    onward: HOME.onward.title,
+    who: 'Who I am',
+    does: ABOUT.does.title,
+    skills: ABOUT.skills.title,
+    how: ABOUT.how.title,
+    smaller: WORK.smaller.title,
+    rings: `The years since ${JOBS[0].from.slice(0, 4)}`,
+    education: EXPERIENCE.education,
+    write: CONTACT.heading,
+    story: 'The full story',
+    next: 'The next project',
+  };
+});
 /** What a stop is called on the map. */
 const nameOf = (place: PlaceAt, { id }: StopAt) => {
   const project = PROJECTS.find((p) => p.id === id || (id === 'top' && place.id === `work/${p.id}`));

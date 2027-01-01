@@ -1,13 +1,15 @@
 import { Go, Place } from '../components/forest';
 import { Stop } from '../components/Stop';
-import { ME } from '../content/me';
-import { HOME, WAY } from '../content/pages';
-import { PROJECTS } from '../content/projects';
+import { HOME, ME, PROJECTS, VERSION, WAY } from '../content/live';
 import { pageMeta } from '../lib/page-meta';
+import { latest } from '../server/site';
 
-export const metadata = pageMeta({ path: '/', picture: 'home', title: HOME.title, description: HOME.description });
+export async function generateMetadata() {
+  await latest();
+  return pageMeta({ path: '/', picture: 'home', title: HOME.title, description: HOME.description });
+}
 
-const person = {
+const person = () => ({
   '@context': 'https://schema.org',
   '@type': 'Person',
   name: ME.name,
@@ -15,18 +17,19 @@ const person = {
   jobTitle: ME.job,
   email: `mailto:${ME.email}`,
   homeLocation: { '@type': 'Place', name: ME.city },
-  sameAs: [ME.github, ME.linkedin],
-};
+  sameAs: [ME.github, ME.linkedin, ...ME.more.map(({ url }) => url)].filter(Boolean),
+});
 
-export default function Page() {
-  const [first, last] = ME.name.split(' ');
+export default async function Page() {
+  await latest();
+  const [first, ...rest] = ME.name.split(' ');
   const [next, ...others] = WAY.slice(1, -1);
   return (
-    <Place id="home">
+    <Place id="home" version={VERSION}>
       <Stop place="home" id="hello">
         <div className="words hello" data-words>
           <h1 id="hello-title" tabIndex={-1}>
-            <span>{first}</span> <span>{last}</span>
+            <span>{first}</span> <span>{rest.join(' ')}</span>
           </h1>
           <p className="lede">{HOME.does}</p>
           <p>{HOME.intro}</p>
@@ -78,7 +81,7 @@ export default function Page() {
           </p>
         </div>
       </Stop>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(person).replace(/</g, '\\u003c') }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(person()).replace(/</g, '\\u003c') }} />
     </Place>
   );
 }

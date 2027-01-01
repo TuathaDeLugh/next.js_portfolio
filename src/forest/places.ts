@@ -1,5 +1,4 @@
-import { JOBS } from '../content/jobs';
-import { PROJECTS } from '../content/projects';
+import { JOBS, PROJECTS, whenRead } from '../content/live';
 
 /**
  * The whole forest on one sheet: every place, every camera pose, where the big things stand, where the guide sits and where the
@@ -77,14 +76,19 @@ export const outside = (yaw: number, ahead: number, right: number, y: number): S
 /** Which way each place looks out of the shaft. */
 export const YAW = { home: 0, about: 2.3, work: 1.05, experience: -2.55, lost: -1.2 } as const;
 
-const COUNT = PROJECTS.length;
+export interface LeafAt extends Spot3 {
+  id: string;
+  /** It faces back along this, towards the middle of the shaft. */
+  yaw: number;
+  words: Side;
+}
 /** Each project's leaf: where its middle is and which way it faces. They wind down round the shaft, each lower than the last. */
-export const LEAVES = PROJECTS.map(({ id }, i) => {
-  const yaw = YAW.work - i * 1.12;
-  const y = 24 - (COUNT > 1 ? (i * 17) / (COUNT - 1) : 0);
-  /** It faces back along `yaw`, towards the middle of the shaft. */
-  return { id, yaw, ...outside(yaw, 9, 0, y), words: (i % 2 ? 'right' : 'left') as Side };
-});
+const layLeaves = () =>
+  PROJECTS.map(({ id }, i): LeafAt => {
+    const yaw = YAW.work - i * 1.12;
+    const y = 24 - (PROJECTS.length > 1 ? (i * 17) / (PROJECTS.length - 1) : 0);
+    return { id, yaw, ...outside(yaw, 9, 0, y), words: i % 2 ? 'right' : 'left' };
+  });
 /** The size of the picture on a leaf, in metres across, and of the leaf round it. */
 export const PRINT = { wide: 3, leafLong: 5.5, leafHigh: 3.5 } as const;
 
@@ -100,16 +104,17 @@ export const FLOWERS_AWAY = 8.6;
 /** The twig the guide sleeps on at night. */
 export const PERCH = outside(YAW.home, 7.2, 3.3, 49.3);
 
-const leafStops = LEAVES.map((leaf, i): StopAt => ({
+const leafStop = (leaf: LeafAt, i: number): StopAt => ({
   id: leaf.id,
   pose: inside(leaf.yaw, -2, leaf.y),
   words: leaf.words,
   fit: { slot: `leaf-${leaf.id}`, what: 'leaf', which: i },
   seat: { x: leaf.words === 'left' ? 0.02 : -0.06, y: -0.66, away: 3.6 },
-}));
-const lastYaw = LEAVES[COUNT - 1].yaw;
+});
+/** Which way the jaguar's stop looks, below the last leaf. */
+const lowYaw = () => LEAVES[LEAVES.length - 1].yaw - 0.95;
 
-const fixed: PlaceAt[] = [
+const layPages = (): PlaceAt[] => [
   {
     id: 'home',
     path: '/',
@@ -144,7 +149,7 @@ const fixed: PlaceAt[] = [
     ink: 'pale',
     night: 0,
     thick: 0.04,
-    stops: [...leafStops, { id: 'smaller', pose: inside(lastYaw - 0.95, 4.6, 3, -0.02), words: 'left', seat: { x: 0.24, y: 0.36, away: 3.6 } }],
+    stops: [...LEAVES.map(leafStop), { id: 'smaller', pose: inside(lowYaw(), 4.6, 3, -0.02), words: 'left', seat: { x: 0.24, y: 0.36, away: 3.6 } }],
   },
   {
     id: 'experience',
@@ -182,7 +187,7 @@ const fixed: PlaceAt[] = [
 ];
 
 /** A place of its own for each project, close beside its leaf on the same spot where /work shows it. Its corner, with a plant and an animal of its own, is to the right of the leaf. */
-const rooms = LEAVES.map((leaf, i): PlaceAt => {
+const layRoom = (leaf: LeafAt, i: number): PlaceAt => {
   const way = leaf.words === 'left' ? 1 : -1;
   return {
     id: `work/${leaf.id}`,
@@ -197,9 +202,7 @@ const rooms = LEAVES.map((leaf, i): PlaceAt => {
       { id: 'next', pose: inside(leaf.yaw - 0.82, 2.4, leaf.y - 1, -0.03), words: 'left', seat: { x: 0.3, y: 0.1, away: 3.4 } },
     ],
   };
-});
-
-export const PLACES: readonly PlaceAt[] = [...fixed, ...rooms];
+};
 
 export type Species = 'macaws' | 'toucan' | 'sloth' | 'morphos' | 'frog' | 'jaguar' | 'ants';
 /** Where an animal lives: the middle of it, and which way it faces (back along `yaw`, towards the shaft). Always on the side away from the words. */
@@ -210,15 +213,29 @@ export interface Home extends Spot3 {
 const home = (who: Species, yaw: number, ahead: number, right: number, y: number, turn = 0): Home => ({ who, yaw: yaw + turn, ...outside(yaw, ahead, right, y) });
 /** Each project's corner gets the next of these. */
 const CORNERS: Species[] = ['toucan', 'morphos', 'frog', 'frog', 'morphos'];
-export const HOMES: readonly Home[] = [
+const layHomes = (): Home[] => [
   home('macaws', 0.12, 46, 2, 57.5),
   home('toucan', YAW.about + 0.1, 7.6, 3.1, 38.1, -0.5),
   home('sloth', YAW.about + 0.42, 8.1, 2.7, 31.5, -0.2),
-  home('jaguar', lastYaw - 0.95, 8.3, 2.9, 3.1, -0.25),
+  home('jaguar', lowYaw(), 8.3, 2.9, 3.1, -0.25),
   // On the same limb.
-  home('ants', lastYaw - 0.95, 8.3, 2.9, 3.1, -0.25),
-  ...LEAVES.map((leaf, i) => home(CORNERS[i % CORNERS.length], leaf.yaw - 0.6, 8.2, 2.7, leaf.y - (CORNERS[i % CORNERS.length] === 'morphos' ? -0.1 : 0.5), -0.3)),
+  home('ants', lowYaw(), 8.3, 2.9, 3.1, -0.25),
+  ...LEAVES.map(layCorner),
 ];
+const layCorner = (leaf: LeafAt, i: number) => home(CORNERS[i % CORNERS.length], leaf.yaw - 0.6, 8.2, 2.7, leaf.y - (CORNERS[i % CORNERS.length] === 'morphos' ? -0.1 : 0.5), -0.3);
+/** Who lives in a project's corner. */
+export const cornerHome = (i: number) => HOMES[HOMES.length - LEAVES.length + i];
+
+export let LEAVES: readonly LeafAt[] = [];
+export let PLACES: readonly PlaceAt[] = [];
+export let HOMES: readonly Home[] = [];
+// The owner can add projects and jobs, so the map is drawn again whenever they change.
+whenRead(() => {
+  LEAVES = layLeaves();
+  PLACES = [...layPages(), ...LEAVES.map(layRoom)];
+  HOMES = layHomes();
+});
+
 /** The way each project's corner lies from the middle of the shaft. */
 export const cornerYaw = (i: number) => LEAVES[i].yaw - 0.9;
 export const placeOf = (id: string) => PLACES.find((p) => p.id === id) ?? PLACES.find((p) => p.id === 'lost')!;

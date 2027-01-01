@@ -1,3 +1,5 @@
+import { PICTURES } from './images';
+
 /** The words of each page, apart from projects and jobs, which have files of their own. */
 
 export const HOME = {
@@ -10,7 +12,6 @@ export const HOME = {
 } as const;
 
 export const ABOUT = {
-  title: 'About',
   description: 'Who I am, what I do and how I work. I am a full-stack web developer at WeeTech Solution in Surat, India.',
   who: {
     title: 'I work on both ends of a web app',
@@ -18,6 +19,8 @@ export const ABOUT = {
       'I’m Umang Sailor, a full-stack web developer in Surat, India. I work at WeeTech Solution, where I build websites with React and MUI.',
       'Before that I freelanced. Most of it was back-end work with Express and Next.js, and some of it was turning Figma designs into code.',
     ],
+    picture: PICTURES['umang-sailor'],
+    /** The same, in words. */
     photo: 'Umang Sailor in glasses and a dark green shirt, hands in his pockets.',
   },
   does: {
@@ -71,7 +74,6 @@ export const EXPERIENCE = {
 } as const;
 
 export const CONTACT = {
-  title: 'Contact',
   description: 'Write to me about a project or a job.',
   heading: 'Write to me',
   says: 'About a project, a job, or something you saw here.',

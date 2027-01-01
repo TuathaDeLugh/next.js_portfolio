@@ -1,7 +1,7 @@
 'use client';
 
 import { type FormEvent, useRef, useState } from 'react';
-import { ME } from '../content/me';
+import { ME } from '../content/live';
 import { checkLetter, type Letter as Words, LIMITS, mailto, type Mistakes } from '../lib/letter';
 import { useForest } from './forest';
 

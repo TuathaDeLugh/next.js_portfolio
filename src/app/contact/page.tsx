@@ -3,16 +3,19 @@ import { Go, Place } from '../../components/forest';
 import { Letter } from '../../components/Letter';
 import { NextPlace } from '../../components/NextPlace';
 import { Stop } from '../../components/Stop';
-import { LINKS } from '../../content/me';
-import { CONTACT } from '../../content/pages';
-import { PROJECTS } from '../../content/projects';
+import { CONTACT, LINKS, ME, PROJECTS, VERSION } from '../../content/live';
 import { pageMeta } from '../../lib/page-meta';
+import { latest } from '../../server/site';
 
-export const metadata = pageMeta({ path: '/contact', picture: 'contact', title: 'Contact Umang Sailor', description: CONTACT.description });
+export async function generateMetadata() {
+  await latest();
+  return pageMeta({ path: '/contact', picture: 'contact', title: `Contact ${ME.name}`, description: CONTACT.description });
+}
 
-export default function Page() {
+export default async function Page() {
+  await latest();
   return (
-    <Place id="contact">
+    <Place id="contact" version={VERSION}>
       <Stop place="contact" id="write" back="/experience">
         <div className="words write" data-words>
           <h1 id="write-title" tabIndex={-1}>

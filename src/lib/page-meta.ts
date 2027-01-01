@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { ME } from '../content/me';
+import { ME } from '../content/live';
 
 /** What search engines and shared links show for a page. `picture` is a file in /previews. */
 export function pageMeta({ path, picture, title, description, type = 'website' }: { path: string; picture: string; title: string; description: string; type?: 'website' | 'article' }): Metadata {

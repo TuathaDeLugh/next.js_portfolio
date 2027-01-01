@@ -1,8 +1,9 @@
 import type { MetadataRoute } from 'next';
-import { ME } from '../content/me';
-import { HOME } from '../content/pages';
+import { HOME, ME } from '../content/live';
+import { latest } from '../server/site';
 
-export default function manifest(): MetadataRoute.Manifest {
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  await latest();
   return {
     name: ME.name,
     short_name: ME.name,

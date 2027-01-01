@@ -2,18 +2,21 @@ import { Rings } from '../../components/drawings';
 import { Place } from '../../components/forest';
 import { NextPlace } from '../../components/NextPlace';
 import { Stop } from '../../components/Stop';
-import { EDUCATION, JOBS } from '../../content/jobs';
-import { ME } from '../../content/me';
-import { EXPERIENCE } from '../../content/pages';
+import { EDUCATION, EXPERIENCE, JOBS, ME, VERSION } from '../../content/live';
 import { pageMeta } from '../../lib/page-meta';
 import { month, startOf } from '../../lib/say';
+import { latest } from '../../server/site';
 
-export const metadata = pageMeta({ path: '/experience', picture: 'experience', title: 'Experience of Umang Sailor', description: EXPERIENCE.description });
+export async function generateMetadata() {
+  await latest();
+  return pageMeta({ path: '/experience', picture: 'experience', title: `Experience of ${ME.name}`, description: EXPERIENCE.description });
+}
 
-export default function Page() {
+export default async function Page() {
+  await latest();
   const start = startOf(JOBS);
   return (
-    <Place id="experience">
+    <Place id="experience" version={VERSION}>
       <Stop place="experience" id="rings" className="ringed" back="/work">
         <div className="words" data-words>
           <h1 id="rings-title" tabIndex={-1}>
@@ -52,9 +55,11 @@ export default function Page() {
             ))}
           </ul>
           <p className="links">
-            <a className="chief" href={ME.cv}>
-              {EXPERIENCE.cv}
-            </a>
+            {ME.cv && (
+              <a className="chief" href={ME.cv}>
+                {EXPERIENCE.cv}
+              </a>
+            )}
           </p>
           <NextPlace path="/experience" />
         </div>

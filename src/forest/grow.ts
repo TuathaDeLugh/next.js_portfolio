@@ -1,6 +1,5 @@
 import { CatmullRomCurve3, Group, type Mesh, type Object3D, type PerspectiveCamera, Quaternion, Sphere, Vector3 } from 'three';
-import { JOBS } from '../content/jobs';
-import { PROJECTS } from '../content/projects';
+import { JOBS, PROJECTS } from '../content/live';
 import { createAnts } from './animals/ants';
 import { createFrog } from './animals/frog';
 import { antRoad, createJaguar, TRUNK } from './animals/jaguar';
@@ -14,7 +13,7 @@ import { createGiant, type Giant } from './giant';
 import { type Air, clamp, createRandom, type Creature, type Frame, mix, smooth } from './kit';
 import { createLeaf, type Leaf } from './leaf';
 import { createShafts } from './motes';
-import { BOUGH, cornerYaw, GIANT, GREAT, HOMES, type Home, LEAVES, outside, PERCH, type PlaceId, PRINT, SHAFT, YAW } from './places';
+import { BOUGH, cornerHome, cornerYaw, GIANT, GREAT, HOMES, type Home, LEAVES, outside, PERCH, type PlaceId, PRINT, SHAFT, YAW } from './places';
 import { BROMELIAD, bromeliad } from './plants/bromeliad';
 import { CACAO, CACAO_LEAF, pods as cacaoPods } from './plants/cacao';
 import { HAND, STONE, TWIGS, WINDFALL } from './plants/debris';
@@ -492,7 +491,7 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
       }
     }
   }
-  const homeOf = (who: Home['who'], n = 0) => HOMES.filter((h) => h.who === who)[n];
+  const homeOf = (who: Home['who']) => HOMES.find((h) => h.who === who)!;
 
   // ---- the zones ----
 
@@ -657,13 +656,13 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
       function corner(i: number) {
         const yaw = cornerYaw(i);
         const y = LEAVES[i].y;
-        makers[i % makers.length](yaw, y);
+        makers[i % makers.length](yaw, y, cornerHome(i));
         // Behind every leaf there's some depth: whatever climbs the trunk nearest to it.
         const behind = outside(LEAVES[i].yaw, 13.5, LEAVES[i].words === 'left' ? 4.6 : -4.6, 0);
         for (const t of near(behind.x, behind.z, 2)) climb(random, t, { from: Math.max(0, y - 6), high: 10, count: more(34, 18), size: 0.95, around: 0.6 });
       }
-      function cornerOfFigs(yaw: number, y: number) {
-        const toucan = homeOf('toucan', 1);
+      function cornerOfFigs(yaw: number, y: number, resident: Home) {
+        const toucan = resident;
         settle(toucan, createToucan(air, { seed: 12 }), 2.4);
         turned.setFromAxisAngle(UP, toucan.yaw);
         const way = (x: number, h: number, z: number) => new Vector3(x, h, z).applyQuaternion(turned).add(v3(toucan));
@@ -681,8 +680,8 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
         }
         for (const [ahead, right, up, size] of [[9.4, 5.2, 1.9, 1.2], [9, 4.4, -2.2, 1.1], [10.6, 0.6, 2.6, 1.1], [11, -1.4, -2.4, 1.2]] as const) spray(random, yaw + 0.3, ahead, right, y + up, size, some(4));
       }
-      function cornerOfPalms(yaw: number, y: number) {
-        settle(homeOf('morphos', 0), createMorphos(air, { count: some(7), seed: 3, spread: [1.5, 1.3, 0.9] }), 4);
+      function cornerOfPalms(yaw: number, y: number, resident: Home) {
+        settle(resident, createMorphos(air, { count: some(7), seed: 3, spread: [1.5, 1.3, 0.9] }), 4);
         for (const [ahead, right, up, size, kind] of [[11.4, 4.4, -1.6, 3.4, PALM], [12.6, -1.2, 0.6, 3.6, PALM], [10.6, 1.8, -3.2, 1.9, FAN], [14, 5.6, 1.6, 3.6, PALM], [11, -3.6, -3.4, 2, FAN]] as const)
           palms.push(palm(random, outside(yaw + 0.2, ahead, right, 0), y + up, kind, size));
         if (!rich) return;
@@ -690,10 +689,10 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
         const host = palms[palms.length - 6];
         for (const [h, off, what] of [[y - 3, 0.3, 'bromeliad'], [y - 3.9, -0.4, 'orchid'], [y - 4.8, 0.2, 'fern']] as const) perch(random, host, h, inward(host.x, host.z) + off, what, 0.8);
       }
-      function cornerOfMonsteras(yaw: number, y: number) {
+      function cornerOfMonsteras(yaw: number, y: number, resident: Home) {
         const frog = createFrog(air, { seed: 6 });
         sculptures?.dress('frog', frog);
-        settle(homeOf('frog'), frog, 2);
+        settle(resident, frog, 2);
         for (const [ahead, right, radius] of [[11.2, 3.6, 0.34], [12.4, -0.6, 0.28], [10.4, 6, 0.22]] as const) {
           const at = outside(yaw + 0.25, ahead, right, 0);
           const t = { x: at.x, z: at.z, radius, height: 43, turn: random() * 6.28, buttress: 0.1, lean: 0 };
@@ -707,8 +706,8 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
         plant(FERN, rich ? fern.fronds : fern.fronds.slice(0, some(10)));
         if (rich) plant(CROZIER, fern.rolled);
       }
-      function cornerOfBromeliads(yaw: number, y: number) {
-        const at = homeOf('frog', 1);
+      function cornerOfBromeliads(yaw: number, y: number, resident: Home) {
+        const at = resident;
         turned.setFromAxisAngle(UP, at.yaw);
         const way = (x: number, h: number, z: number) => new Vector3(x, h, z).applyQuaternion(turned).add(v3(at));
         const path = [way(4.6, -1.5, -1.6), way(2.4, -0.55, -0.35), way(0.4, -0.12, 0.1), way(-1.8, 0.1, -0.3), way(-4, 0.7, -1.6)];
@@ -727,8 +726,8 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
         palms.push(palm(random, outside(yaw + 0.2, 13, 1, 0), y - 1, PALM, 3.6));
         palms.push(palm(random, outside(yaw + 0.2, 11.6, 5.2, 0), y - 3.4, FAN, 2));
       }
-      function cornerOfHeliconias(yaw: number, y: number) {
-        settle(homeOf('morphos', 1), createMorphos(air, { count: some(5), seed: 21, spread: [1.4, 1.1, 0.8] }), 4);
+      function cornerOfHeliconias(yaw: number, y: number, resident: Home) {
+        settle(resident, createMorphos(air, { count: some(5), seed: 21, spread: [1.4, 1.1, 0.8] }), 4);
         for (const [ahead, right, size] of [[10.8, 2.4, 2.7], [11.8, -1.8, 2.5], [12.2, 5.4, 2.9]] as const) {
           const { x, z } = ashore(outside(yaw + 0.25, ahead, right, 0));
           const clump = heliconia(random, { at: [x, floorAt(x, z), z], size: size * (y / 7), leaves: more(13, 9), flowers: more(5, 3), facing: inward(x, z), hue: random.between(-0.1, 0.3) });

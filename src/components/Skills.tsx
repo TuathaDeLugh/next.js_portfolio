@@ -1,7 +1,7 @@
 'use client';
 
 import type { PointerEvent } from 'react';
-import { ABOUT } from '../content/pages';
+import { ABOUT } from '../content/live';
 import { Pod } from './drawings';
 import { useForest } from './forest';
 

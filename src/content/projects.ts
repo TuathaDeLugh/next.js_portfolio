@@ -1,9 +1,4 @@
-import type { StaticImageData } from 'next/image';
-import blogForge from './images/blog-forge.webp';
-import ejsViewer from './images/ejs-viewer.webp';
-import keyboardTester from './images/keyboard-tester.webp';
-import relayflow from './images/relayflow.webp';
-import vibeMessage from './images/vibe-message.webp';
+import { type Picture, PICTURES } from './images';
 
 interface Link {
   name: string;
@@ -18,7 +13,7 @@ export interface Project {
   tagline: string;
   /** What it does, in a sentence or two. */
   brief: string;
-  shot: StaticImageData;
+  shot: Picture;
   alt: string;
   madeWith: string[];
   links: Link[];
@@ -35,7 +30,7 @@ export const PROJECTS: Project[] = [
     name: 'Vibe Message',
     tagline: 'Push notifications for web apps',
     brief: 'A push notification platform for developers. Add a small package to a website, then reach its visitors with one call from the server.',
-    shot: vibeMessage,
+    shot: PICTURES['vibe-message'],
     alt: 'The Vibe Message home page. A few lines of server code send a notification to a laptop and a phone.',
     madeWith: ['TypeScript', 'React', 'Tailwind CSS', 'Motion', 'Node.js', 'NestJS', 'PostgreSQL', 'Redis', 'Kubernetes'],
     links: [
@@ -76,7 +71,7 @@ export const PROJECTS: Project[] = [
     name: 'RelayFlow',
     tagline: 'Real-time chat for friends and groups',
     brief: 'Direct messages and groups, with typing indicators, read receipts and alerts for anyone who’s away.',
-    shot: relayflow,
+    shot: PICTURES.relayflow,
     alt: 'A RelayFlow group open on one of its channels, with groups and channels on the left and messages on the right.',
     madeWith: ['TypeScript', 'Next.js', 'Redux Toolkit', 'Tailwind CSS', 'NestJS', 'Socket.IO', 'PostgreSQL', 'Redis', 'BullMQ', 'Nx'],
     links: [
@@ -113,7 +108,7 @@ export const PROJECTS: Project[] = [
     name: 'EJS Viewer',
     tagline: 'Email templates, previewed as you type',
     brief: 'An editor for EJS email templates. The finished email is drawn beside the code, filled with your own sample data.',
-    shot: ejsViewer,
+    shot: PICTURES['ejs-viewer'],
     alt: 'EJS Viewer with a welcome email open: the template and its data on the left, the finished email on the right.',
     madeWith: ['TypeScript', 'React', 'Vite', 'Tailwind CSS', 'CodeMirror', 'EJS', 'Express', 'Nodemailer'],
     links: [
@@ -151,7 +146,7 @@ export const PROJECTS: Project[] = [
     name: 'Keyboard Tester',
     tagline: 'Check every key, and several at once',
     brief: 'Press a key and see it light up. Press several, and find out whether your keyboard misses any of them.',
-    shot: keyboardTester,
+    shot: PICTURES['keyboard-tester'],
     alt: 'Keyboard Tester, with every key of a keyboard drawn on the page and buttons to stop and reset.',
     madeWith: ['TypeScript', 'Next.js', 'Tailwind CSS'],
     links: [
@@ -180,7 +175,7 @@ export const PROJECTS: Project[] = [
     name: 'Blog Forge',
     tagline: 'A blogging platform',
     brief: 'A place to write, publish and manage blogs. Writers get a page of their own, and readers can save, search and comment.',
-    shot: blogForge,
+    shot: PICTURES['blog-forge'],
     alt: 'Blog Forge on a desktop, a tablet and a phone, in its light and dark themes.',
     madeWith: ['TypeScript', 'Next.js', 'Tailwind CSS', 'MongoDB', 'Nodemailer', 'Motion', 'React Quill'],
     links: [
@@ -210,7 +205,13 @@ export const PROJECTS: Project[] = [
 ];
 
 /** Earlier and smaller work, without pages of its own. */
-export const SMALLER: { name: string; says: string; madeWith: string; links: Link[] }[] = [
+export interface Smaller {
+  name: string;
+  says: string;
+  madeWith: string;
+  links: Link[];
+}
+export const SMALLER: Smaller[] = [
   {
     name: 'Spirited Score',
     says: 'Anime reviews with ratings, trailers and comments. Anyone with an account can add one.',
@@ -257,5 +258,3 @@ export const SMALLER: { name: string; says: string; madeWith: string; links: Lin
     ],
   },
 ];
-
-export const projectOf = (id: string) => PROJECTS.find((p) => p.id === id);

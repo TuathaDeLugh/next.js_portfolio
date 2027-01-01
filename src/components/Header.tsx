@@ -2,8 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useRef } from 'react';
-import { ME } from '../content/me';
-import { WAY } from '../content/pages';
+import { ME, WAY } from '../content/live';
 import { Go } from './forest';
 import { type Setting, Settings } from './Settings';
 

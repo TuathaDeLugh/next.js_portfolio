@@ -2,16 +2,20 @@ import { Go, Place } from '../../components/forest';
 import { Leaf } from '../../components/Leaf';
 import { NextPlace } from '../../components/NextPlace';
 import { Stop } from '../../components/Stop';
-import { WORK } from '../../content/pages';
-import { PROJECTS, SMALLER } from '../../content/projects';
+import { ME, PROJECTS, SMALLER, VERSION, WORK } from '../../content/live';
 import { pageMeta } from '../../lib/page-meta';
 import { listed, mainly } from '../../lib/say';
+import { latest } from '../../server/site';
 
-export const metadata = pageMeta({ path: '/work', picture: 'work', title: 'Work by Umang Sailor', description: WORK.description });
+export async function generateMetadata() {
+  await latest();
+  return pageMeta({ path: '/work', picture: 'work', title: `Work by ${ME.name}`, description: WORK.description });
+}
 
-export default function Page() {
+export default async function Page() {
+  await latest();
   return (
-    <Place id="work">
+    <Place id="work" version={VERSION}>
       {PROJECTS.map((project, i) => {
         const { id, name, brief, links } = project;
         return (
@@ -25,15 +29,22 @@ export default function Page() {
               )}
               <h2 id={`${id}-title`}>{name}</h2>
               <p className="lede">{brief}</p>
-              <p className="soft">Made with {listed(mainly(project))}.</p>
+              {project.madeWith.length > 0 && <p className="soft">Made with {listed(mainly(project))}.</p>}
               <p className="links">
                 <Go className="chief" href={`/work/${id}`}>
                   Read the story<span className="unseen"> of {name}</span>
                 </Go>
-                <a href={links[0].url}>{links[0].name}</a>
-                <a href={links.find((link) => link.name === 'Source')!.url}>
-                  Source<span className="unseen"> of {name}</span>
-                </a>
+                {links.slice(0, 1).map((link) => (
+                  <a key={link.url} href={link.url}>
+                    {link.name}
+                    {link.name === 'Source' && <span className="unseen"> of {name}</span>}
+                  </a>
+                ))}
+                {links.slice(1).filter((link) => link.name === 'Source').map((link) => (
+                  <a key={link.url} href={link.url}>
+                    Source<span className="unseen"> of {name}</span>
+                  </a>
+                ))}
               </p>
             </div>
             <Leaf project={project} slot={`leaf-${id}`} sizes="(width >= 960px) 45vw, 78vw" eager={!i} />
@@ -50,7 +61,7 @@ export default function Page() {
               <li key={name}>
                 <h3>{name}</h3>
                 <p>{says}</p>
-                <p className="soft">{madeWith}.</p>
+                {madeWith && <p className="soft">{madeWith}.</p>}
                 <p className="links">
                   {links.map((link) => (
                     <a key={link.url} href={link.url}>

@@ -1,5 +1,4 @@
-import { WAY } from '../content/pages';
-import { PROJECTS } from '../content/projects';
+import { PROJECTS, WAY } from '../content/live';
 import { Go } from './forest';
 
 /** What comes after an address: the next project after a project, and the next page after a page. The last page leads back to the first. */
