@@ -15,7 +15,7 @@ const browser = await launch();
 try {
   const page = await browser.page({ width, height, touch: width < 700 });
   await page.go(site);
-  say(await page.until(() => document.documentElement.dataset.forest === 'on', 40000), 'the forest is up');
+  say(await page.until(() => document.documentElement.dataset.forest === 'on' && !document.querySelector('.sprouting'), 40000), 'the forest is up');
   await sleep(1200);
   await page.evaluate(() => {
     const w = window as unknown as Checked;
@@ -32,7 +32,7 @@ try {
       const began = performance.now();
       // The frame's own time, which is what the camera goes by.
       const look = (now: number) => {
-        mine.push({ t: now - began, y: w.__forest().pose.y, loader: !!document.querySelector('.loader') });
+        mine.push({ t: now - began, y: w.__forest().pose.y, loader: !!document.querySelector('.loader, .sprouting') });
         if (performance.now() - began < 3600) requestAnimationFrame(look);
       };
       requestAnimationFrame(look);

@@ -9,7 +9,7 @@ const browser = await launch();
 try {
   const page = await browser.page();
   await page.go(`${process.env.SITE ?? 'http://localhost:3210'}/${path}`);
-  await page.until(() => document.documentElement.dataset.forest === 'on', 40000);
+  await page.until(() => document.documentElement.dataset.forest === 'on' && !document.querySelector('.sprouting'), 40000);
   await sleep(8000);
   const rows = await page.evaluate(async () => {
     const { scene, renderer } = (window as unknown as { __world: World }).__world.inside;

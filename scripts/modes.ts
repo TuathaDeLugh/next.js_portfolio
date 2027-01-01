@@ -15,7 +15,7 @@ const say = (ok: boolean, what: string) => {
 };
 type Browser = Awaited<ReturnType<typeof launch>>;
 type Page = Awaited<ReturnType<Browser['page']>>;
-const up = (page: Page) => page.until(() => document.documentElement.dataset.forest === 'on', 40000);
+const up = (page: Page) => page.until(() => document.documentElement.dataset.forest === 'on' && !document.querySelector('.sprouting'), 40000);
 /** What a reader gets: the heading, whether it can be seen, and whether anything sticks out sideways. */
 const state = (page: Page) =>
   page.evaluate(() => {
@@ -26,7 +26,7 @@ const state = (page: Page) =>
       const r = e.getBoundingClientRect();
       return r.width > 0 && getComputedStyle(e).position !== 'absolute' && (r.right > innerWidth + 1 || r.left < -1);
     });
-    return { title: document.title, h1: h?.textContent ?? '', shown, wide: document.documentElement.scrollWidth - innerWidth, out: out.slice(0, 3).map((e) => `${e.tagName}.${e.className}`), loader: !!document.querySelector('.loader')?.getClientRects().length };
+    return { title: document.title, h1: h?.textContent ?? '', shown, wide: document.documentElement.scrollWidth - innerWidth, out: out.slice(0, 3).map((e) => `${e.tagName}.${e.className}`), loader: !!document.querySelector('.loader, .sprouting')?.getClientRects().length };
   });
 const clean = (page: Page, path: string) => {
   const left = page.problems.filter((p) => !(path === 'no-such-page' && p.includes('404')));
@@ -147,7 +147,7 @@ const checks: Record<string, (browser: Browser) => Promise<void>> = {
     for (const path of [...MAIN, PAGES.find((p) => p.startsWith('work/'))!]) {
       const page = await browser.page();
       await page.go(`${site}/${path}`);
-      const off = await page.until(() => document.documentElement.dataset.forest === 'off', 15000);
+      const off = await page.until(() => document.documentElement.dataset.forest === 'off' && !document.querySelector('.sprouting'), 15000);
       await sleep(500);
       const s = await state(page);
       say(off && s.shown > 0.9 && s.wide <= 0, `No WebGL, ${named(path)}: still picture, words shown`);

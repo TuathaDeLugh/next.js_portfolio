@@ -24,7 +24,7 @@ try {
       const file = id.replace('/', '-');
       if (name === 'preview' && id === 'lost') continue;
       await page.go(site + (path || '/nothing-here'));
-      await page.until(() => document.documentElement.dataset.forest === 'on', 30000);
+      await page.until(() => document.documentElement.dataset.forest === 'on' && !document.querySelector('.sprouting'), 30000);
       // A preview keeps its words, because it stands for the page. Leaves need a moment to open.
       if (name !== 'preview') await page.evaluate(bare);
       await sleep(id.startsWith('work') ? 3600 : 1500);

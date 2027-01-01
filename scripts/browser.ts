@@ -33,11 +33,14 @@ const PLACES = [
 ];
 export const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
+/** GPU=low draws with the built-in graphics of a computer that has two chips, which is what the site has to be fast on. */
+const CHIP = process.env.GPU === 'low' ? ['--force_low_power_gpu'] : [];
+
 export async function launch({ flags = [] }: { flags?: string[] } = {}) {
   const exe = PLACES.find((p) => p && existsSync(p));
   if (!exe) throw new Error('No Chrome or Edge found. Set BROWSER to its path.');
   const profile = mkdtempSync(join(tmpdir(), 'forest-'));
-  const child = spawn(exe, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--autoplay-policy=user-gesture-required', ...flags, 'about:blank'], { stdio: 'ignore' });
+  const child = spawn(exe, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--autoplay-policy=user-gesture-required', ...CHIP, ...flags, 'about:blank'], { stdio: 'ignore' });
   const portFile = join(profile, 'DevToolsActivePort');
   for (let i = 0; !existsSync(portFile) || !readFileSync(portFile, 'utf8').includes('\n'); i++) {
     if (i > 150) throw new Error('The browser did not start.');

@@ -6,7 +6,7 @@ const browser = await launch();
 try {
   const page = await browser.page({ width: 1440, height: 900 });
   await page.go(`${process.env.SITE ?? 'http://localhost:3210'}/${process.argv[2] === '.' ? '' : process.argv[2]}`);
-  await page.until(() => document.documentElement.dataset.forest === 'on', 25000);
+  await page.until(() => document.documentElement.dataset.forest === 'on' && !document.querySelector('.sprouting'), 25000);
   await sleep(7000);
   await page.cdp('Profiler.enable');
   await page.cdp('Profiler.start');

@@ -13,7 +13,7 @@ try {
       await sleep(n * 1500);
       const page = await browser.page({ width, height, touch: phone });
       await page.go(`${process.env.SITE ?? 'http://localhost:3000'}/${path === '.' ? '' : path}`);
-      await page.until(() => document.documentElement.dataset.forest === 'on', 30000);
+      await page.until(() => document.documentElement.dataset.forest === 'on' && !document.querySelector('.sprouting'), 30000);
       await sleep(3000);
       const many = await page.evaluate(() => document.querySelectorAll('[data-stop]').length);
       const name = path === '.' ? 'home' : path.replace(/\W+/g, '-');
