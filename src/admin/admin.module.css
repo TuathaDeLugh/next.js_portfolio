@@ -181,6 +181,8 @@
 .form[data-one] > fieldset > legend { position: absolute; clip-path: inset(50%); }
 /* Clear of the bar with the save button. */
 .form :is(input, textarea, button, fieldset) { scroll-margin-block: 6rem 9rem; }
+/* A link can lead straight to it. */
+.form fieldset:focus { outline: none; }
 .form fieldset { display: grid; gap: 1.25rem; min-width: 0; padding: 0; border: 0; }
 .form legend { padding: 0; margin-bottom: 0.75rem; font: 700 1.25rem/1.3 var(--display); font-stretch: 90%; }
 /* A group stands on a card of its own. What's inside that is only set in a little. */
@@ -215,13 +217,17 @@
 .list > ol > li:not(.single) > .tools { position: absolute; top: 0.5rem; right: 0.6rem; }
 .list > ol > li:has(> details > summary > :is(img, .empty)) > .tools { top: 0.95rem; }
 .admin .tools button { min-width: 2.6rem; min-height: 2.5rem; padding: 0.25rem; }
+/* Room for the button to the other list. */
+@media (width >= 700px) { .list > ol > li:has(.tools > button:nth-child(4)) > details > summary { padding-right: 18.5rem; } }
+.admin .tools > button:nth-last-child(4) { padding-inline: 0.7rem; }
+@media (width < 1200px) { .list summary em { display: none; } }
 .single { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; align-items: end; }
 .single:has(.wrong) { align-items: center; }
 /* No room beside the name: the buttons get a row of their own under it. */
 @media (width < 700px) {
   .list > ol > li:not(.single) { display: flex; flex-direction: column; }
   .list > ol > li:not(.single):nth-child(n) > .tools { position: static; order: -1; justify-content: end; padding: 0.5rem 0.6rem 0; }
-  .list details > summary { padding: 0.25rem 1rem 0.75rem; }
+  .list > ol > li:nth-child(n) > details > summary { padding: 0.25rem 1rem 0.75rem; }
   .list summary em { display: none; }
 }
 

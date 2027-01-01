@@ -5,7 +5,8 @@ import type { Site } from '../content/live';
 import { save, upload } from './actions';
 import css from './admin.module.css';
 import { blank, checkPart, type Field, fieldOf, type List, PARTS, type Wrong } from './fields';
-import { Icon } from './icons';
+import { Icon, type IconName } from './icons';
+import { isWhole, slug, toProject, toSmaller } from './move';
 import { ask } from './Sure';
 
 interface Box<F extends Field = Field> {
@@ -15,9 +16,18 @@ interface Box<F extends Field = Field> {
   at: string;
   wrong: Wrong;
   onChange(value: unknown): void;
+  other?: Other;
+}
+/** Another list on the same page that things can be moved to. */
+interface Other {
+  name: string;
+  icon: IconName;
+  /** Why it can't be done now. */
+  not?: string;
+  sure(i: number): Promise<boolean>;
+  move(i: number): void;
 }
 
-const slug = (name: string) => name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 const object = (value: unknown) => (value ?? {}) as Record<string, unknown>;
 const array = (value: unknown) => (Array.isArray(value) ? value : []) as unknown[];
 
@@ -95,7 +105,7 @@ function Send({ id, want, children, onDone }: { id?: string; want: 'picture' | '
   );
 }
 
-function ListBox({ field, value, at, wrong, onChange }: Box<List>) {
+function ListBox({ field, value, at, wrong, onChange, other }: Box<List>) {
   const all = array(value);
   // Each one keeps a name of its own while it's moved about, so what's open stays open and typing isn't lost.
   const keys = useRef<string[]>([]);
@@ -124,11 +134,23 @@ function ListBox({ field, value, at, wrong, onChange }: Box<List>) {
     box.current?.querySelector<HTMLElement>(':scope > button')?.focus();
   };
 
+  const give = async (i: number) => {
+    if (!(await other!.sure(i))) return;
+    keys.current.splice(i, 1);
+    other!.move(i);
+  };
+
   const row = (one: unknown, i: number) => {
     const name = (field.name && String(object(one)[field.name] ?? '')) || `New ${field.one}`;
     const called = field.name ? name : `${field.one} ${i + 1}`;
     const tools = !field.fixed && (
       <div className={css.tools}>
+        {other && (
+          <button type="button" disabled={Boolean(other.not)} title={other.not} onClick={() => void give(i)} aria-label={`Move ${called} to ${other.name}`}>
+            <Icon name={other.icon} />
+            To {other.name}
+          </button>
+        )}
         <button type="button" disabled={!i} onClick={() => move(i, i - 1)} aria-label={`Move ${called} up`}>
           <Icon name="up" />
         </button>
@@ -214,6 +236,7 @@ function Input(box: Box) {
   const typed = String(value ?? '');
   switch (field.kind) {
     case 'fixed':
+    case 'carried':
       return null;
     case 'list':
       return <ListBox {...box} field={field} />;
@@ -346,6 +369,64 @@ export function Form({ id, start }: { id: string; start: Partial<Site> }) {
     }
   }
 
+  function change(next: Record<string, unknown>) {
+    setValues(next);
+    setChanged(true);
+    setState((was) => (was === 'saving' ? was : 'ready'));
+    // Once something had to be fixed, every change shows at once whether it still has to.
+    if (!Object.keys(wrong).length) return;
+    const left = checkPart(part, next).wrong;
+    setWrong(left);
+    if (!Object.keys(left).length) setProblem('');
+  }
+
+  // What was just moved to the other list is opened there, at the first thing that's missing.
+  const [arrived, setArrived] = useState('');
+  useEffect(() => {
+    const row = arrived && document.getElementById(arrived.split('.')[0])?.querySelectorAll<HTMLElement>(':scope > ol > li')[Number(arrived.split('.')[1])];
+    if (!row) return;
+    const details = row.querySelector('details')!;
+    details.open = arrived.startsWith('projects');
+    const empty = details.open && [...row.querySelectorAll<HTMLInputElement>('input[type=text], textarea')].find(({ value }) => !value);
+    (empty || row.querySelector('summary')!).focus();
+    row.scrollIntoView({ block: 'nearest' });
+  }, [arrived]);
+
+  /** The two lists of projects can hand one to each other. Both are saved together, so it's never in both or in neither. */
+  function otherOf(key: string): Other | undefined {
+    if (key !== 'projects' && key !== 'smaller') return undefined;
+    const { projects, smaller } = values as unknown as Pick<Site, 'projects' | 'smaller'>;
+    const room = (to: 'projects' | 'smaller') => array(values[to]).length < (fieldOf(to) as List).max!;
+    const without = (list: unknown[], i: number) => list.filter((_, k) => k !== i);
+    if (key === 'projects')
+      return {
+        name: 'earlier',
+        icon: 'earlier',
+        not: projects.length < 2 ? 'There has to be at least one project.' : room('smaller') ? undefined : 'There’s no room left among the earlier projects.',
+        sure: (i) =>
+          ask({
+            icon: 'earlier',
+            title: `Move ${projects[i].name || 'this project'} to the earlier projects?`,
+            says: `Its page, leaf and flower go from the site, and links to its page stop working. ${isWhole(projects[i]) ? 'Its story and picture are kept here, and come back if you move it back.' : 'It isn’t finished, so only its name, words and links come along. The rest is lost.'}`,
+            yes: 'Move it',
+          }),
+        move: (i) => {
+          change({ ...values, projects: without(projects, i), smaller: [...smaller, toSmaller(projects[i])] });
+          setArrived(`smaller.${smaller.length}.${Date.now()}`);
+        },
+      };
+    return {
+      name: 'projects',
+      icon: 'projects',
+      not: room('projects') ? undefined : 'The forest is full. Move or delete another project first.',
+      sure: async () => true,
+      move: (i) => {
+        change({ ...values, projects: [...projects, toProject(smaller[i], projects)], smaller: without(smaller, i) });
+        setArrived(`projects.${projects.length}.${Date.now()}`);
+      },
+    };
+  }
+
   async function discard() {
     if (!(await ask({ harm: true, title: 'Undo your changes?', says: 'Everything you typed here since the last save goes.', yes: 'Undo them' }))) return;
     setValues(kept.current);
@@ -373,18 +454,8 @@ export function Form({ id, start }: { id: string; start: Partial<Site> }) {
           value={values[key]}
           at={key}
           wrong={wrong}
-          onChange={(to) => {
-            const next = { ...values, [key]: to };
-            setValues(next);
-            // Once something had to be fixed, every change shows at once whether it still has to.
-            if (Object.keys(wrong).length) {
-              const left = checkPart(part, next).wrong;
-              setWrong(left);
-              if (!Object.keys(left).length) setProblem('');
-            }
-            setChanged(true);
-            setState((was) => (was === 'saving' ? was : 'ready'));
-          }}
+          other={otherOf(key)}
+          onChange={(to) => change({ ...values, [key]: to })}
         />
       ))}
       <div className={css.bar} data-state={problem ? 'problem' : changed ? 'changed' : state}>

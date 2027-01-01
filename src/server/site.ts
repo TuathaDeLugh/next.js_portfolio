@@ -28,6 +28,8 @@ export const latest = cache(async (): Promise<Saved | null> => {
     if (process.env.NODE_ENV === 'production' && process.env.NEXT_PHASE !== 'phase-production-build') throw error;
     console.warn('The database could not be reached, so the site says what its files say:', error instanceof Error ? error.message : error);
   }
+  // What an earlier project used to be is for the admin page only. It would reach every visitor's browser from here.
+  if (found) found = { ...found, site: { ...found.site, smaller: found.site.smaller.map(({ was: _, ...shown }) => shown) } };
   read(found?.site ?? FILES, found?.version ?? '');
   return found;
 });

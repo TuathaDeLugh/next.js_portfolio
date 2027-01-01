@@ -210,6 +210,8 @@ export interface Smaller {
   says: string;
   madeWith: string;
   links: Link[];
+  /** All of it, from when it still had a page of its own. Only the admin page ever gets to see this. */
+  was?: Project;
 }
 export const SMALLER: Smaller[] = [
   {

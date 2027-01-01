@@ -111,7 +111,7 @@ function Overview({ site, fresh, last }: { site: Site; fresh: number; last?: Dat
   const facts: [string, number, string][] = [
     ['messages', fresh, fresh === 1 ? 'new message' : 'new messages'],
     ['projects', site.projects.length, site.projects.length === 1 ? 'project in the forest' : 'projects in the forest'],
-    ['earlier', site.smaller.length, 'earlier projects'],
+    ['projects#smaller', site.smaller.length, site.smaller.length === 1 ? 'earlier project' : 'earlier projects'],
     ['about', site.about.skills.groups.reduce((sum, { list }) => sum + list.length, 0), 'skills in four pods'],
   ];
   return (

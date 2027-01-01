@@ -16,12 +16,14 @@ type Address = Said & { kind: 'url'; optional?: boolean; file?: boolean };
 type Mail = Said & { kind: 'email' };
 type Tick = Said & { kind: 'tick' };
 type Shot = Said & { kind: 'picture' };
-/** Set by the code, so it's carried along and never shown. */
+/** A whole project that became an earlier one, kept for the way back. Never shown. */
+type Carried = Said & { kind: 'carried' };
+/** Set by the code, so it goes along and is never shown. */
 type Fixed = Said & { kind: 'fixed'; among: readonly string[] };
 export type Group = Said & { kind: 'group'; fields: Record<string, Field> };
 /** A list of single texts, or of groups. `one` is what one of them is called, and `name` is the field that tells them apart. */
 export type List = Said & { kind: 'list'; of: Field; one: string; name?: string; min?: number; max?: number; optional?: boolean; fixed?: boolean };
-export type Field = Words | Slug | Day | Address | Mail | Tick | Shot | Fixed | Group | List;
+export type Field = Words | Slug | Day | Address | Mail | Tick | Shot | Fixed | Carried | Group | List;
 
 const text = (label: string, more: Partial<Words> = {}): Words => ({ kind: 'text', label, ...more });
 const long = (label: string, more: Partial<Words> = {}): Words => ({ kind: 'text', label, long: true, ...more });
@@ -38,6 +40,24 @@ const list = (label: string, one: string, of: Field | Record<string, Field>, mor
 const SEARCH = { hint: 'For search engines and shared links. One or two sentences.', max: 320 };
 const link = { name: text('Words', { hint: 'For example: Open, or Source' }), url: { kind: 'url', label: 'Address' } } satisfies Record<string, Field>;
 const points = (label: string, max = 8) => list(label, 'point', { name: text('Name'), says: long('What it says') }, { min: 1, max });
+
+const PROJECT: Record<string, Field> = {
+  name: text('Name', { max: 60 }),
+  id: { kind: 'slug', label: 'Address', hint: 'The page is at /work/ and then this. Links to the old address stop working when you change it.', not: ['smaller', 'top', 'story', 'next'] },
+  selected: { kind: 'tick', label: 'Show on the home page' },
+  tagline: text('What it is, in a few words', { max: 140 }),
+  brief: long('What it does, in a sentence or two', { max: 400 }),
+  shot: { kind: 'picture', label: 'Picture' },
+  alt: text('The picture in words', { hint: 'For people who can’t see it' }),
+  madeWith: list('Made with', 'technology', text('Technology', { max: 60 }), { max: 20 }),
+  links: list('Links', 'link', link, { max: 5, hint: 'The first one becomes the main link.' }),
+  story: list(
+    'The story, in parts',
+    'part',
+    { title: text('Heading'), says: list('Paragraphs', 'paragraph', long('Paragraph', { max: 2000 }), { optional: true, max: 8 }), list: list('Points', 'point', { name: text('Name'), says: long('What it says') }, { optional: true, max: 12 }) },
+    { name: 'title', max: 10 },
+  ),
+};
 
 const ALL: { [K in keyof Site]: Field } = {
   me: group('About me', {
@@ -83,26 +103,10 @@ const ALL: { [K in keyof Site]: Field } = {
   projects: list(
     'Projects',
     'project',
-    {
-      name: text('Name', { max: 60 }),
-      id: { kind: 'slug', label: 'Address', hint: 'The page is at /work/ and then this. Links to the old address stop working when you change it.', not: ['smaller', 'top', 'story', 'next'] },
-      selected: { kind: 'tick', label: 'Show on the home page' },
-      tagline: text('What it is, in a few words', { max: 140 }),
-      brief: long('What it does, in a sentence or two', { max: 400 }),
-      shot: { kind: 'picture', label: 'Picture' },
-      alt: text('The picture in words', { hint: 'For people who can’t see it' }),
-      madeWith: list('Made with', 'technology', text('Technology', { max: 60 }), { max: 20 }),
-      links: list('Links', 'link', link, { max: 5, hint: 'The first one becomes the main link.' }),
-      story: list(
-        'The story, in parts',
-        'part',
-        { title: text('Heading'), says: list('Paragraphs', 'paragraph', long('Paragraph', { max: 2000 }), { optional: true, max: 8 }), list: list('Points', 'point', { name: text('Name'), says: long('What it says') }, { optional: true, max: 12 }) },
-        { name: 'title', max: 10 },
-      ),
-    },
+    PROJECT,
     { min: 1, max: 8, hint: 'The forest grows a leaf for each one, in this order from top to bottom. Up to eight fit round the shaft.' },
   ),
-  smaller: list('Earlier projects', 'project', { name: text('Name', { max: 60 }), says: long('What it does'), madeWith: text('Made with', { optional: true }), links: list('Links', 'link', link, { max: 4 }) }, { max: 20 }),
+  smaller: list('Earlier projects', 'project', { name: text('Name', { max: 60 }), says: long('What it does'), madeWith: text('Made with', { optional: true, max: 400 }), links: list('Links', 'link', link, { max: 5 }), was: { kind: 'carried', label: 'The whole project' } }, { max: 20, hint: 'Smaller ones, at the end of the Work page. They have no page or leaf of their own.' }),
   experience: group('Experience page', {
     title: text('Heading'),
     description: long('Description', SEARCH),
@@ -132,8 +136,7 @@ const ALL: { [K in keyof Site]: Field } = {
 
 /** The parts of the admin page, and what each of them changes. */
 export const PARTS: { id: string; name: string; page: string; keys: (keyof Site)[] }[] = [
-  { id: 'projects', name: 'Projects', page: '/work', keys: ['projects'] },
-  { id: 'earlier', name: 'Earlier projects', page: '/work#smaller', keys: ['smaller'] },
+  { id: 'projects', name: 'Projects', page: '/work', keys: ['projects', 'smaller'] },
   { id: 'jobs', name: 'Jobs and education', page: '/experience', keys: ['jobs', 'education', 'experience'] },
   { id: 'me', name: 'Me and my links', page: '/', keys: ['me'] },
   { id: 'home', name: 'Home page', page: '/', keys: ['home'] },
@@ -153,6 +156,8 @@ export function blank(field: Field): unknown {
       return false;
     case 'picture':
       return null;
+    case 'carried':
+      return undefined;
     default:
       return '';
   }
@@ -206,6 +211,12 @@ export function check(field: Field, value: unknown, at: string, wrong: Wrong): u
     case 'picture':
       if (!isPicture(value)) return say('Choose a picture.');
       return { src: value.src, width: value.width, height: value.height };
+    case 'carried': {
+      if (!value) return undefined;
+      const inside: Wrong = {};
+      const whole = check(group('', PROJECT), value, '', inside);
+      return Object.keys(inside).length ? undefined : whole;
+    }
     case 'fixed':
       if (!field.among.includes(typed)) say('This can’t be changed.');
       return typed;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FILES, type Site } from '../content/live';
 import { pack, unpack } from '../server/pack';
+import { toProject, toSmaller } from './move';
 import { blank, checkPart, fieldOf, PARTS } from './fields';
 
 const part = (id: string) => PARTS.find((one) => one.id === id)!;
@@ -46,6 +47,27 @@ describe('the fields of the admin page', () => {
     const { changed } = checkPart(part('jobs'), { ...copy(site), jobs: copy(site.jobs).reverse() });
     expect(changed.jobs!.map(({ id }) => id)).toEqual(site.jobs.map(({ id }) => id));
   });
+});
+
+describe('moving between the projects and the earlier ones', () => {
+  const save = (given: Partial<Site>) => checkPart(part('projects'), { ...copy(site), ...copy(given) } as unknown as Record<string, unknown>);
+  it('brings everything back, after a save in between', () => {
+    const [first, ...rest] = site.projects;
+    const { changed, wrong } = save({ projects: rest, smaller: [...site.smaller, toSmaller(first)] });
+    expect(wrong).toEqual({});
+    const moved = changed.smaller!.at(-1)!;
+    expect(moved).toMatchObject({ name: first.name, says: first.brief });
+    expect(toProject(moved, rest)).toMatchObject(copy(first));
+    // What was changed while it was there stays changed.
+    expect(toProject({ ...moved, name: 'Another name', madeWith: 'Rust and Go' }, rest)).toMatchObject({ id: first.id, name: 'Another name', madeWith: ['Rust', 'Go'], story: copy(first.story) });
+  });
+  it('starts a new project from one that never was one', () => {
+    const made = toProject(site.smaller[0], site.projects);
+    expect(made).toMatchObject({ id: 'spirited-score', name: 'Spirited Score', madeWith: ['JavaScript', 'Next.js 14', 'MongoDB', 'Firebase'], links: site.smaller[0].links });
+    expect(Object.keys(save({ projects: [...site.projects, made] }).wrong).sort()).toEqual(['projects.5.alt', 'projects.5.shot', 'projects.5.tagline']);
+  });
+  it('never makes the same address twice', () => expect(toProject(toSmaller(site.projects[0]), site.projects).id).toBe(`${site.projects[0].id}-2`));
+  it('doesn’t keep half a project', () => expect(toSmaller({ ...site.projects[0], tagline: '' }).was).toBeUndefined());
 });
 
 describe('what is kept in the database', () => {

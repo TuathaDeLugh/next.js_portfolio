@@ -2,7 +2,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import css from './admin.module.css';
-import { Icon } from './icons';
+import { Icon, type IconName } from './icons';
 
 interface Question {
   title: string;
@@ -11,6 +11,7 @@ interface Question {
   yes: string;
   /** Something is lost by it, so its button is red. */
   harm?: boolean;
+  icon?: IconName;
 }
 type Asked = Question & { answer(yes: boolean): void };
 let show: ((asked: Asked) => void) | null = null;
@@ -41,7 +42,7 @@ export function Asker() {
     >
       <form method="dialog">
         <span className={css.seal} data-harm={asked?.harm || undefined}>
-          <Icon name={asked?.harm ? 'bin' : 'history'} />
+          <Icon name={asked?.icon ?? (asked?.harm ? 'bin' : 'history')} />
         </span>
         <h2 id="sure-title">{asked?.title}</h2>
         <p id="sure-says">{asked?.says}</p>
