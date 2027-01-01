@@ -1,5 +1,6 @@
 import { BufferAttribute, type BufferGeometry, Euler, Group, Matrix4, Mesh, Quaternion, Sphere, Vector3 } from 'three';
 import { type Air, clamp, createMould, createPaint, createRandom, type Creature, type Frame, mix, smooth } from '../kit';
+import type { Quality } from '../quality';
 import type { Ball } from '../shy';
 
 // The frog's own space: +z is where it looks, +y is up, and its back is level. `BODY` tips it up on its arms.
@@ -49,7 +50,11 @@ function skinOf(field: (x: number, y: number, z: number) => number, from: readon
   const [nx, ny, nz] = cells;
   const at = (i: number, j: number, k: number) => i + (nx + 1) * (j + (ny + 1) * k);
   const value = new Float32Array((nx + 1) * (ny + 1) * (nz + 1));
-  for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) value[at(i, j, k)] = field(from[0] + i * cell, from[1] + j * cell, from[2] + k * cell);
+  for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; ) {
+    const d = field(from[0] + i * cell, from[1] + j * cell, from[2] + k * cell);
+    // Far from the skin, the next few cells can't hold any of it.
+    for (let skip = Math.max(1, Math.floor((Math.abs(d) * 0.5) / cell)); skip && i <= nx; skip--, i++) value[at(i, j, k)] = d;
+  }
   const corner = new Int32Array(value.length).fill(-1);
   const points: Vector3[] = [];
   const normals: Vector3[] = [];
@@ -168,7 +173,7 @@ const TOES = {
  * The whole frog but for its eyes. `a` is (0 body, 1 leg, 2 foot; which leg; two numbers of its own) and `b` is (slope, green, along, pad).
  * In a leg, position and normal hold how far along each bone a corner is and which way the leg runs there, so that the legs can bend anywhere.
  */
-function frogShape() {
+function frogShape(rich: boolean) {
   const m = createMould();
   const [a, b]: number[][] = [[], []];
   type Four = [number, number, number, number];
@@ -179,9 +184,9 @@ function frogShape() {
       b.push(...forB);
     }
   };
-  const cell = 0.0086;
-  const wide = 14;
-  const skin = skinOf(body, [(-wide * cell) / 2, -0.0465, -0.131], [wide, 12, 30], cell);
+  const cell = rich ? 0.0054 : 0.0086;
+  const wide = rich ? 22 : 14;
+  const skin = skinOf(body, [(-wide * cell) / 2, -0.0465, -0.131], rich ? [wide, 20, 48] : [wide, 12, 30], cell);
   skin.points.forEach((p, i) => {
     const n = skin.normals[i];
     m.corner([p.x, p.y, p.z], [n.x, n.y, n.z]);
@@ -196,9 +201,9 @@ function frogShape() {
     // The same bones as at rest, to find out which side of the leg the sky sees.
     const bones = [limb.knee.clone().sub(rootAtRest(limb)), limb.heel.clone().sub(limb.knee), limb.foot.clone().sub(limb.heel)];
     const hinge = new Vector3().crossVectors(bones[0], bones[1]).normalize();
-    const sides = limb.back ? 9 : 8;
+    const sides = rich ? 18 : limb.back ? 9 : 8;
     const first = m.corners;
-    const rings = limb.back ? THICK_BACK : THICK_FRONT;
+    const rings = rich ? rounder(limb.back ? THICK_BACK : THICK_FRONT) : limb.back ? THICK_BACK : THICK_FRONT;
     rings.forEach(([s, high, across], r) => {
       const parts = [0, 1, 2].map((k) => share(s, k));
       const run = new Vector3();
@@ -225,7 +230,21 @@ function frogShape() {
     const tip = (angle: number, far: number, y: number) => [side * Math.sin(angle) * far, y, Math.cos(angle) * far] as const;
     const thick = limb.back ? 1 : 1.08;
     toes.forEach(([angle, long], t) => {
-      m.loft(
+      if (rich) {
+        // A thin toe with a knuckle or two, and at its end a soft round pad that spreads on the leaf.
+        m.loft(
+          Array.from({ length: 19 }, (_, i) => {
+            const k = mix(-0.08, 1.27, Math.sin((i / 18) * 1.5708));
+            const pad = smooth(0.86, 1.0, k);
+            const end = Math.sqrt(Math.max(0, 1 - clamp((k - 1.03) / 0.24) ** 2));
+            const knuckle = 1 + 0.16 * Math.exp(-(((k - 0.45) / 0.07) ** 2)) + 0.14 * Math.exp(-(((k - 0.72) / 0.05) ** 2));
+            const thin = mix(0.0043, 0.0027, smooth(0, 0.8, k)) * knuckle;
+            const y = mix(0.0008 + 0.0034 * Math.sin(Math.PI * clamp(k / 0.85)), -0.0034, pad);
+            return { at: tip(angle * mix(0.55, 1, smooth(0, 0.45, k)), long * k, y), wide: (mix(thin, 0.0071 * end + 0.0002, pad) + 0.0001) * thick, high: mix(thin * 0.92, 0.0031 * end + 0.0002, pad) };
+          }),
+          12,
+        );
+      } else m.loft(
         [
           { at: tip(angle * 0.5, -0.003, 0.0005), wide: 0.0044 * thick, high: 0.004 },
           { at: tip(angle, long * 0.42, 0.0034), wide: 0.0035 * thick, high: 0.0032 },
@@ -252,18 +271,29 @@ function frogShape() {
   return geometry;
 }
 
+/** The same leg with two more rings between every two, on a smooth curve. */
+function rounder(rings: readonly (readonly [number, number, number])[]) {
+  return Array.from({ length: (rings.length - 1) * 3 + 1 }, (_, i): [number, number, number] => {
+    const at = Math.min(rings.length - 2, Math.floor(i / 3));
+    const f = i / 3 - at;
+    const [a, b, c, d] = [-1, 0, 1, 2].map((j) => rings[clamp(at + j, 0, rings.length - 1)]);
+    const through = (k: number) => b[k] + 0.5 * f * (c[k] - a[k] + f * (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k] + f * (3 * (b[k] - c[k]) + d[k] - a[k])));
+    return [mix(b[0], c[0], f), through(1), through(2)];
+  });
+}
+
 const X = new Vector3(1, 0, 0);
 const Y = new Vector3(0, 1, 0);
 const rootAtRest = (limb: Limb) => limb.root.clone().applyAxisAngle(X, -PITCH).add(new Vector3(0, STANDS, 0));
 
 /** Both eyes. `a` is where a corner is, seen along the eye's own axis: across, up, and towards you. */
-function eyeShape() {
+function eyeShape(rich: boolean) {
   const m = createMould();
   for (const side of [-1, 1]) {
     const axis = new Vector3(side * 0.83, 0.17, 0.5).normalize();
     const across = new Vector3().crossVectors(Y, axis).normalize();
     const up = new Vector3().crossVectors(axis, across);
-    const [rings, sides] = [7, 14];
+    const [rings, sides] = rich ? [18, 36] : [7, 14];
     const first = m.corners;
     const d = new Vector3();
     for (let r = 0; r <= rings; r++)
@@ -314,12 +344,12 @@ const seatOf = (at: Vector3, [tilt, yaw, roll]: [number, number, number], look: 
 };
 
 /** Two broad leaves on their stalks. `a` is (how freely it moves, how far across -1 to 1, which leaf, how far along). A stalk has 2 for across. */
-function leafShape(seats: readonly Seat[]) {
+function leafShape(seats: readonly Seat[], rich: boolean) {
   const m = createMould();
   seats.forEach(({ at, leaf }, which) => {
     const size = which ? 0.86 : 1;
     const put = (x: number, y: number, z: number) => new Vector3(x, y, z).applyQuaternion(leaf).add(at);
-    const [rows, columns] = [26, [-1, -0.5, 0, 0.5, 1]];
+    const [rows, columns] = rich ? [84, [-1, -0.8, -0.6, -0.4, -0.2, -0.07, 0, 0.07, 0.2, 0.4, 0.6, 0.8, 1]] : [26, [-1, -0.5, 0, 0.5, 1]];
     const first = m.corners;
     const surface = (t: number, across: number) => {
       const z = mix(BLADE.from, BLADE.to, t) * size;
@@ -347,9 +377,11 @@ function leafShape(seats: readonly Seat[]) {
     const foot = new Vector3(0.04 + which * 0.12, -1.25, -0.82 + which * 0.08);
     const bend = away.clone().lerp(foot, 0.18).addScaledVector(away.clone().sub(root), 0.25);
     const from = m.corners;
-    const [steps, sides] = [9, 5];
+    const [steps, sides] = rich ? [24, 12] : [9, 5];
     const spine = Array.from({ length: steps + 1 }, (_, i) => {
-      const k = i / steps;
+      // The last stretch goes straight on down, out of the picture.
+      if (i === steps) return new Vector3(0.32 + which * 0.04, -5.75, -1.1 + which * 0.2);
+      const k = i / (steps - 1);
       const q = 1 - k;
       return root.clone().multiplyScalar(q ** 3).addScaledVector(away, 3 * q * q * k).addScaledVector(bend, 3 * q * k * k).addScaledVector(foot, k ** 3);
     });
@@ -357,12 +389,12 @@ function leafShape(seats: readonly Seat[]) {
       const run = spine[Math.min(steps, i + 1)].clone().sub(spine[Math.max(0, i - 1)]).normalize();
       const u = new Vector3().crossVectors(run, X).normalize();
       const v = new Vector3().crossVectors(run, u);
-      const thick = mix(0.0055, 0.0125, smooth(0, 0.8, i / steps));
+      const thick = mix(0.0055, 0.0125, smooth(0, 0.8, i / (steps - 1))) + (i === steps ? 0.008 : 0);
       for (let s = 0; s <= sides; s++) {
         const t = (s / sides) * Math.PI * 2;
         const n = new Vector3().addScaledVector(u, Math.cos(t)).addScaledVector(v, Math.sin(t));
         const p = spine[i].clone().addScaledVector(n, thick);
-        m.corner([p.x, p.y, p.z], [n.x, n.y, n.z], '#ffffff', [give(BLADE.from) * (1 - i / steps) ** 1.5, 2, which, i / steps]);
+        m.corner([p.x, p.y, p.z], [n.x, n.y, n.z], '#ffffff', [give(BLADE.from) * Math.max(0, 1 - i / (steps - 1)) ** 1.5, 2, which, i / steps]);
         if (!i || s === sides) continue;
         const c = from + (i - 1) * (sides + 1) + s;
         m.face(c, c + 1, c + sides + 2, c + sides + 1);
@@ -443,11 +475,30 @@ if (vOwn.x < 0.5) {
   shade = 0.6 + 0.4 * smoothstep(-0.3, 0.6, n.y);
 }
 through = base;
-// Wet skin: the sky lies on it, softly, with a small bright patch where it bends most.
 vec3 half_ = normalize(e + normalize(vec3(0.25, 1.35, 0.2) + e * 0.35));
+#ifdef RICH
+  // Fine grains, like the skin of a grape, with water between them. Nearly smooth on top, and coarser below.
+  float near = smoothstep(0.003, 0.001, distance(uEye, vWorld) / uScreen.y);
+  vec3 g = vOwn.x < 0.5 ? vLocal : vOwn.x < 1.5 ? vec3(vMore.z * 0.06, vOwn.z, vOwn.w) : vLocal;
+  float below = vOwn.x < 0.5 ? smoothstep(0.0, -0.02, g.y) : 0.25;
+  float size = mix(620.0, 430.0, step(0.5, below));
+  vec3 bump = vec3(noise3(g * size), noise3(g * size + 31.0), noise3(g * size + 67.0)) - 0.5;
+  base *= 1.0 + near * mix(0.1, 0.34, below) * (noise3(g * size) - 0.5) + 0.12 * (noise3(g * 120.0) - 0.5);
+  // A few pale flecks on the back.
+  if (vOwn.x < 0.5) base = mix(base, vec3(0.78, 0.9, 0.5), 0.7 * near * smoothstep(0.76, 0.82, noise3(g * 150.0 + 9.0)) * smoothstep(0.008, 0.016, g.y));
+  vec3 m = normalize(n + bump * near * mix(0.28, 0.5, below));
+  float wet = max(0.0, dot(m, half_)), film = max(0.0, dot(n, half_));
+  base = base * (0.94 + 0.26 * smoothstep(0.7, 1.0, film)) + vec3(0.8, 0.95, 0.9) * (0.1 * smoothstep(0.84, 0.985, wet) + 0.34 * smoothstep(0.962, 0.998, wet) * (0.4 + 0.6 * smoothstep(0.9, 0.99, film)));
+  base += vec3(0.5, 0.65, 0.5) * pow(1.0 - max(0.0, dot(n, e)), 3.0) * 0.2 * (0.4 + 0.6 * n.y);
+  // Light comes through its thin throat and its toes.
+  through = base * vec3(1.15, 1.05, 0.7);
+  leafy = vOwn.x < 0.5 ? 0.45 * vOwn.z : vOwn.x > 1.5 ? 0.45 : 0.0;
+#else
+// Wet skin: the sky lies on it, softly, with a small bright patch where it bends most.
 float wet = max(0.0, dot(n, half_));
 base = base * (0.94 + 0.3 * smoothstep(0.7, 1.0, wet)) + vec3(0.8, 0.95, 0.9) * (0.09 * smoothstep(0.86, 0.985, wet) + 0.3 * smoothstep(0.975, 0.997, wet));
-base += vec3(0.5, 0.65, 0.5) * pow(1.0 - max(0.0, dot(n, e)), 3.0) * 0.16 * (0.4 + 0.6 * n.y);`;
+base += vec3(0.5, 0.65, 0.5) * pow(1.0 - max(0.0, dot(n, e)), 3.0) * 0.16 * (0.4 + 0.6 * n.y);
+#endif`;
 
 const EYES = /* glsl */ `
 n = normalize(vNormalW);
@@ -457,8 +508,17 @@ if (vOwn.z < 0.0) r = 2.0 - r;
 // Scarlet, deeper at the rim, with fine threads towards the pupil.
 float thread = noise(vec2(atan(v, u) * 16.0, r * 3.0));
 base = mix(vec3(1.25, 0.13, 0.08), vec3(0.86, 0.03, 0.06), smoothstep(0.35, 0.95, r)) * (0.84 + 0.3 * thread);
+#ifdef RICH
+  // Finer threads, and a thin line of gold round the pupil.
+  float fine = noise(vec2(atan(v, u) * 52.0, r * 7.0)) * 0.6 + noise(vec2(atan(v, u) * 110.0, r * 12.0)) * 0.4;
+  base *= 0.72 + 0.56 * fine;
+  base = mix(base, vec3(0.5, 0.0, 0.03), 0.4 * smoothstep(0.5, 0.95, r));
+#endif
 float slit = abs(u) / (0.2 * (1.0 - pow(abs(v) / 0.64, 2.2)) + 0.0001);
 float pupil = (1.0 - smoothstep(0.86, 1.06, slit)) * step(abs(v), 0.64);
+#ifdef RICH
+  base = mix(base, vec3(1.1, 0.5, 0.12), 0.55 * smoothstep(1.35, 1.08, slit) * step(abs(v), 0.66));
+#endif
 base = mix(base, vec3(0.035, 0.01, 0.02), pupil);
 // The lower lid is a clear skin with a net of gold in it. It slides up over the eye.
 float lid = mix(-0.8, 1.15, uLid) + 0.22 * u * u;
@@ -514,8 +574,21 @@ if (vOwn.y < 1.5) {
 
 /* ---------- its life ---------- */
 
+/** Its skin. The rich one is made in the worker, and put on with `wear`. */
+export function sculptFrog(quality: Quality = 'plain') {
+  const shape = frogShape(quality === 'rich');
+  shape.boundingSphere = new Sphere(new Vector3(0.2, -0.4, -0.2), 1.3);
+  return shape;
+}
+
+export interface Frog extends Creature {
+  /** Puts on a finer skin of the same shape. */
+  wear(coat: BufferGeometry): void;
+}
+
 export interface FrogOptions {
   seed: number;
+  made?: BufferGeometry;
 }
 
 const HOP = 0.45;
@@ -526,7 +599,7 @@ const GRASP = new Vector3(0.05, -0.05, 0.12);
 const TRAIL = new Vector3(0.036, -0.06, -0.32);
 
 /** A red-eyed tree frog on a broad leaf, with a second leaf beside it to hop to. It sits at the origin and looks along +z. */
-export function createFrog(air: Air, { seed }: FrogOptions): Creature {
+export function createFrog(air: Air, { seed, made = sculptFrog() }: FrogOptions): Frog {
   const random = createRandom(seed);
   const seats = [seatOf(new Vector3(0, 0, 0), [0.2, -0.25, 0.05], 0.5), seatOf(new Vector3(0.47, -0.15, 0.1), [0.24, 0.55, -0.06], -0.95)];
 
@@ -540,14 +613,15 @@ export function createFrog(air: Air, { seed }: FrogOptions): Creature {
   };
   /** How far each leaf has been pushed, where the frog's shade falls and how dark it is. */
   const leafUniforms = { uPush: { value: [new Vector3(), new Vector3()] }, uFrog: { value: new Quaternion(0, 0, 0, 1) } };
-  const skinShape = frogShape();
-  const eyes = eyeShape();
-  const leaves = leafShape(seats);
+  const rich = air.quality === 'rich';
+  const define = rich ? '#define RICH\n' : '';
+  const eyes = eyeShape(rich);
+  const leaves = leafShape(seats, rich);
   const skin = createPaint(air, {
     uniforms,
     bend: BEND,
     paint: PAINT,
-    declare: 'varying vec4 vOwn, vMore; varying vec3 vRest;',
+    declare: `${define}varying vec4 vOwn, vMore; varying vec3 vRest;`,
     attributes: `attribute vec4 a, b;
 uniform mat4 uBody; uniform vec3 uJoint[16]; uniform vec3 uHinge[4]; uniform vec4 uTurn[4]; uniform float uBreath;
 vec3 turned(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }`,
@@ -556,7 +630,7 @@ vec3 turned(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.
     uniforms,
     bend: 'vOwn = a; p = (uBody * vec4(p, 1.0)).xyz; n = mat3(uBody) * n;',
     paint: EYES,
-    declare: 'varying vec4 vOwn; uniform float uLid;',
+    declare: `${define}varying vec4 vOwn; uniform float uLid;`,
     attributes: 'attribute vec4 a; uniform mat4 uBody;',
   });
   const green = createPaint(air, {
@@ -568,9 +642,10 @@ vec3 turned(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.
     attributes: 'attribute vec4 a; uniform vec3 uPush[2];',
   });
   const group = new Group();
-  for (const [shape, material] of [[leaves, green], [skinShape, skin], [eyes, look]] as [BufferGeometry, typeof skin][]) {
-    shape.boundingSphere = new Sphere(new Vector3(0.2, -0.4, -0.2), 1.3);
-    group.add(new Mesh(shape, material));
+  const frog = new Mesh(made, skin);
+  for (const mesh of [new Mesh(leaves, green), frog, new Mesh(eyes, look)]) {
+    mesh.geometry.boundingSphere = new Sphere(new Vector3(0.2, -0.4, -0.2), 1.3);
+    group.add(mesh);
   }
 
   /* Bones. */
@@ -688,7 +763,7 @@ vec3 turned(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.
   return {
     group,
     name: 'Red-eyed tree frog',
-    latin: 'Agalychnis hulli',
+    latin: 'Agalychnis callidryas',
     bodies,
     step(frame: Frame) {
       const dt = Math.min(frame.dt, 0.05);
@@ -744,8 +819,12 @@ vec3 turned(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.
       hop = 0;
       nextBlink = Math.max(nextBlink, 1.2);
     },
+    wear(coat) {
+      frog.geometry.dispose();
+      frog.geometry = coat;
+    },
     dispose() {
-      for (const thing of [skinShape, eyes, leaves, skin, look, green]) thing.dispose();
+      for (const thing of [frog.geometry, eyes, leaves, skin, look, green]) thing.dispose();
     },
   };
 }

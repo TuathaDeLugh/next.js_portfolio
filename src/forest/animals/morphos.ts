@@ -54,6 +54,23 @@ const HIND: readonly Corner[] = [
   [0.004, -0.012, 0],
 ];
 
+/** The same outline with two more corners between every two, on a smooth curve. */
+function rounder(outline: readonly Corner[]): Corner[] {
+  return Array.from({ length: (outline.length - 1) * 3 + 1 }, (_, i) => {
+    const at = Math.min(outline.length - 2, Math.floor(i / 3));
+    const f = i / 3 - at;
+    const [a, b, c, d] = [-1, 0, 1, 2].map((j) => outline[clamp(at + j, 0, outline.length - 1)]);
+    const through = (k: 0 | 1 | 2) => b[k] + 0.5 * f * (c[k] - a[k] + f * (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k] + f * (3 * (b[k] - c[k]) + d[k] - a[k])));
+    return [Math.max(0.003, through(0)), through(1), Math.max(0, mix(b[2], c[2], f))];
+  });
+}
+
+/** The veins of both wings as they are in a morpho: a long cell from the root, and from its end and its lower side one vein to every scallop of the edge. */
+const VEINS: readonly (readonly (readonly [number, number, number, number])[])[] = [
+  [[0.004, 0.016, 0.075, 0.057], [0.004, 0.008, 0.066, 0.022], [0.075, 0.057, 0.066, 0.022], [0.06, 0.05, 0.1, 0.082], [0.075, 0.057, 0.127, 0.09], [0.08, 0.058, 0.154, 0.081], [0.074, 0.051, 0.1555, 0.064], [0.071, 0.038, 0.15, 0.042], [0.066, 0.022, 0.1435, 0.02], [0.05, 0.018, 0.1365, -0.003], [0.032, 0.013, 0.126, -0.025], [0.004, 0.005, 0.104, -0.037]],
+  [[0.004, 0.006, 0.055, -0.012], [0.004, 0, 0.045, -0.038], [0.055, -0.012, 0.045, -0.038], [0.01, 0.008, 0.095, -0.001], [0.045, -0.008, 0.1245, -0.03], [0.055, -0.012, 0.1295, -0.051], [0.052, -0.025, 0.1215, -0.08], [0.045, -0.038, 0.099, -0.108], [0.034, -0.029, 0.07, -0.126], [0.021, -0.017, 0.044, -0.1315], [0.004, -0.004, 0.029, -0.117], [0.004, -0.002, 0.018, -0.084]],
+];
+
 /** How far a point is from the edge of a wing. */
 function inFrom(outline: readonly Corner[], x: number, z: number) {
   let least = 1;
@@ -70,15 +87,16 @@ function inFrom(outline: readonly Corner[], x: number, z: number) {
  * One butterfly with its wings spread flat, facing +z. `a` is (left -1 or right 1, 0 body, 1 forewing, 2 hindwing, 3 leg, how far in from the edge, how far round it).
  * On a wing, red is how wide the margin is there.
  */
-function morphoShape() {
+function morphoShape(rich: boolean) {
   const m = createMould();
-  const wing = (outline: readonly Corner[], kind: number, lift: number) => {
+  const wing = (rough: readonly Corner[], kind: number, lift: number) => {
+    const outline = rich ? rounder(rough) : rough;
     const root = [0.003, (outline[0][1] + outline[outline.length - 1][1]) / 2] as const;
     for (const side of [-1, 1]) {
       const put = (x: number, z: number, margin: number, edge: number, round: number) =>
         m.corner([side * x, lift, z], [0, 1, 0], `rgb(${Math.round((margin / 0.04) * 255)},0,0)`, [side, kind, edge, round]);
       const middle = put(...root, 0, 0.02, 0.5);
-      const rings = [0.66, 1].map((k) =>
+      const rings = (rich ? [0.2, 0.42, 0.62, 0.78, 0.9, 1] : [0.66, 1]).map((k) =>
         outline.map(([x, z, margin], i) => {
           const [px, pz] = [mix(root[0], x, k), mix(root[1], z, k)];
           return put(px, pz, margin, k === 1 ? 0 : inFrom(outline, px, pz), i / (outline.length - 1));
@@ -88,7 +106,7 @@ function morphoShape() {
         // The front of every triangle is the blue side, on both wings.
         const turn = (...c: number[]) => m.face(...(side > 0 ? c : c.reverse()));
         turn(middle, rings[0][i - 1], rings[0][i]);
-        turn(rings[0][i - 1], rings[1][i - 1], rings[1][i], rings[0][i]);
+        for (let r = 1; r < rings.length; r++) turn(rings[r - 1][i - 1], rings[r][i - 1], rings[r][i], rings[r - 1][i]);
       }
     }
   };
@@ -105,8 +123,25 @@ function morphoShape() {
       { at: [0, -0.003, -0.038], wide: 0.0052, high: 0.0058, paint: dark, belly: '#6b5844' },
       { at: [0, -0.005, -0.062], wide: 0.0008, paint: dark },
     ],
-    5,
+    rich ? 14 : 5,
   );
+  if (rich) {
+    // Down on its breast, and short hair on the rest of it.
+    const random = createRandom(77);
+    for (let i = 0; i < 420; i++) {
+      const z = mix(0.031, -0.05, random() ** 1.4);
+      const round = random() * Math.PI * 2;
+      const thick = mix(0.0052, 0.0088, smooth(0.032, 0.01, z)) * mix(1, 0.6, smooth(0.004, -0.014, z));
+      const n = new Vector3(Math.cos(round), Math.sin(round), 0);
+      const at = n.clone().multiplyScalar(thick * 0.9).setZ(z);
+      const way = n.clone().multiplyScalar(0.55).add(new Vector3(random.between(-0.3, 0.3), 0, -1)).normalize();
+      const over = new Vector3().crossVectors(way, n).normalize().multiplyScalar(0.00045);
+      const long = mix(0.0035, 0.0085, smooth(-0.02, 0.01, z)) * random.between(0.7, 1.2);
+      const paint = random.pick(['#2c2726', '#3f3631', '#564a3f', '#1f1c20']);
+      const put = (p: Vector3) => m.corner([p.x, p.y, p.z], [n.x, n.y, n.z], paint, [1, 0, 0, 0]);
+      m.face(put(at.clone().sub(over)), put(at.clone().add(over)), put(at.addScaledVector(way, long)));
+    }
+  }
   for (const side of [-1, 1]) {
     const up = [0, 0.8, -0.6] as const;
     const at = (x: number, y: number, z: number, kind = 0) => m.corner([side * x, y, z], up, '#2a2220', [side, kind, 0, 0]);
@@ -144,6 +179,24 @@ else if (a.y > 0.5) {
   n = vec3(-a.x * sin(fold + vault), cos(fold + vault), 0.16 * (0.4 - hind));
 }`;
 
+/** How far it is from a place on a wing to the nearest vein, and which side of it. */
+const VEINED = /* glsl */ `
+#define RICH
+const vec4 VEINS[24] = vec4[24](${VEINS.flat().map((v) => `vec4(${v.map((c) => c.toFixed(4)).join(', ')})`).join(', ')});
+vec2 nearestVein(vec2 q, int wing) {
+  float least = 1.0, side = 0.0;
+  for (int i = wing * 12; i < wing * 12 + 12; i++) {
+    vec2 d = VEINS[i].zw - VEINS[i].xy, o = q - VEINS[i].xy;
+    float k = clamp(dot(o, d) / dot(d, d), 0.0, 1.0);
+    // They all bow a little towards the body.
+    o -= d * k + vec2(d.y, -d.x) * 0.05 * sin(k * 3.14);
+    float far = length(o);
+    if (far < least) { least = far; side = sign(o.x * d.y - o.y * d.x); }
+  }
+  return vec2(least, side);
+}
+`;
+
 const PAINT = /* glsl */ `
 if (vOwn.y > 0.5 && vOwn.y < 2.5) {
   float hind = vOwn.y - 1.0;
@@ -155,10 +208,21 @@ if (vOwn.y > 0.5 && vOwn.y < 2.5) {
   float fan = vOwn.w * (hind > 0.5 ? 9.0 : 10.0);
   float vein = smoothstep(0.1, 0.02, abs(fract(fan) - 0.5) * (0.35 + length(q) * 6.0)) * smoothstep(0.02, 0.05, length(q)) * smoothstep(0.004, 0.0015, soft);
   vec3 e = normalize(uEye - vWorld);
+  vec2 pleat = vec2(fract(fan) - 0.5, abs(fract(fan) - 0.5));
+  #ifdef RICH
+    vec2 near = nearestVein(q, int(hind + 0.5));
+    vein = 1.0 - smoothstep(0.0003, 0.0009 + soft, near.x);
+    // Between two veins the wing is a shallow fold, and its scales lie in rows.
+    float away = min(1.0, near.x / 0.011);
+    pleat = vec2((away - 0.5) * near.y, 0.5 - 0.5 * away);
+    float close = smoothstep(0.0022, 0.0008, soft);
+    rough *= 1.0 + 0.6 * close * sin(near.x * 2400.0);
+    float scales = close * (noise(vec2(vOwn.w * 900.0, length(q) * 1500.0)) - 0.5);
+  #endif
   if (gl_FrontFacing) {
     // The blue isn't a pigment: fine ridges send it back, so it depends on where you stand and where the light is.
     float grain = noise(q * vec2(70.0, 90.0)) - 0.5;
-    vec3 ridge = normalize(n + vec3(0.1 * grain - abs(fract(fan) - 0.5) * 0.16, 0.0, 0.16 * (fract(fan) - 0.5)));
+    vec3 ridge = normalize(n + vec3(0.1 * grain - pleat.y * 0.16, 0.0, 0.16 * pleat.x));
     float facing = max(0.0, dot(ridge, e));
     float glint = max(dot(ridge, normalize(e + vec3(0.25, 1.0, 0.2))), dot(ridge, normalize(e + uSun)));
     float flash = smoothstep(0.66, 1.0, glint);
@@ -170,7 +234,14 @@ if (vOwn.y > 0.5 && vOwn.y < 2.5) {
     blue = mix(blue, blue * vec3(0.6, 0.6, 0.8), smoothstep(0.075, 0.02, root));
     blue = mix(blue, vec3(0.11, 0.13, 0.24), smoothstep(0.032, 0.006, root) * 0.8);
     blue *= mix(vec3(0.62, 0.66, 0.86), vec3(1.0), smoothstep(wide, wide + 0.02, vOwn.z + rough + step(wide, 0.002)));
+    #ifdef RICH
+      blue *= (1.0 - 0.36 * vein) * (1.0 + 0.22 * scales);
+      // Seen along the wing the ridges send back violet, and then nothing but the brown underneath.
+      blue = mix(blue, vec3(0.24, 0.13, 0.5), 0.6 * smoothstep(0.3, 0.08, facing));
+      blue = mix(blue, vec3(0.2, 0.15, 0.13), 0.75 * smoothstep(0.12, 0.02, facing));
+    #else
     blue *= 1.0 - 0.24 * vein;
+    #endif
     if (hind > 0.5) blue = mix(blue, vec3(0.27, 0.25, 0.3), smoothstep(0.03, 0.012, q.x + 0.1 * (q.y + 0.1)) * 0.8);
     vec3 black = vec3(0.06, 0.055, 0.085);
     float margin = (1.0 - smoothstep(wide - soft, wide + soft + 0.0025, vOwn.z + rough)) * smoothstep(0.0008, 0.003, wide);
@@ -193,7 +264,14 @@ if (vOwn.y > 0.5 && vOwn.y < 2.5) {
     vec3 k = mix(vec3(0.52, 0.37, 0.25), vec3(0.4, 0.27, 0.18), noise(q * 46.0));
     k = mix(k, vec3(0.72, 0.6, 0.44), smoothstep(0.0032, 0.001, abs(vOwn.z - 0.0062 + rough * 0.4)) * 0.75);
     k = mix(k, vec3(0.7, 0.57, 0.41), smoothstep(0.003, 0.0008, abs(length(q - vec2(0.0, 0.01)) - 0.055 + rough * 2.0)) * 0.6);
+    #ifdef RICH
+      // Pale dust along the veins, fine ripples between them.
+      k *= 1.0 + 0.3 * scales + 0.16 * (noise(vec2(near.x * 800.0, length(q) * 420.0)) - 0.5);
+      k = mix(k, k * 0.55, vein * 0.85);
+      k = mix(k, vec3(0.74, 0.62, 0.46), 0.28 * smoothstep(0.003, 0.0012, near.x) * (1.0 - vein));
+    #else
     k *= 1.0 - 0.25 * vein;
+    #endif
     for (int i = 0; i < 7; i++) {
       vec3 o = i == 0 ? vec3(0.113, 0.046, 0.0072) : i == 1 ? vec3(0.106, 0.026, 0.0095) : i == 2 ? vec3(0.099, 0.005, 0.0088)
         : i == 3 ? vec3(0.092, -0.033, 0.0112) : i == 4 ? vec3(0.085, -0.067, 0.0084) : i == 5 ? vec3(0.07, -0.086, 0.0102) : vec3(0.05, -0.097, 0.0088);
@@ -245,14 +323,15 @@ interface Flier {
 /** Blue morphos. They fly the way no other butterfly does: a few deep strokes, a glide, a drop, and never in a straight line. */
 export function createMorphos(air: Air, { count, seed, spread, perches = [] }: MorphoOptions): Creature {
   const random = createRandom(seed);
-  const shape = morphoShape();
+  const rich = air.quality === 'rich';
+  const shape = morphoShape(rich);
   const beats = new InstancedBufferAttribute(new Float32Array(count * 4), 4);
   beats.setUsage(DynamicDrawUsage);
   shape.setAttribute('beat', beats);
   const material = createPaint(air, {
     bend: BEND,
     paint: PAINT,
-    declare: 'varying vec4 vOwn, vBeat;',
+    declare: `${rich ? VEINED : ''}varying vec4 vOwn, vBeat;`,
     attributes: 'attribute vec4 a, beat;',
   });
   const mesh = new InstancedMesh(shape, material, count);

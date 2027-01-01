@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Sphere, Vector3 } from 'three';
-import type { Delivery, Order, Packed } from './sculptor';
+import type { Delivery, Fine, Order, Packed } from './sculptor';
 
 const unpack = ({ index, attributes, ball }: Packed) => {
   const geometry = new BufferGeometry();
@@ -20,6 +20,8 @@ function later<T>() {
 export function orderSculptures(order: Order) {
   let worker: Worker;
   const waiting = { sloth: later<BufferGeometry | null>(), jaguar: later<{ geometry: BufferGeometry; list: Float32Array<ArrayBuffer>; cells: Uint16Array<ArrayBuffer> } | null>() };
+  /** Finer coats, which come later. */
+  const fine: Record<Fine, ReturnType<typeof later<BufferGeometry>>> = { toucan: later(), frog: later(), sloth: later(), jaguar: later() };
   const giveUp = () => {
     waiting.sloth.resolve(null);
     waiting.jaguar.resolve(null);
@@ -29,14 +31,13 @@ export function orderSculptures(order: Order) {
     worker.onerror = giveUp;
     worker.onmessage = ({ data }: MessageEvent<Delivery>) => {
       if (data.who === 'sloth') waiting.sloth.resolve(unpack(data.skin));
-      else {
-        waiting.jaguar.resolve({ geometry: unpack(data.skin), list: data.list, cells: data.cells });
-        worker.terminate();
-      }
+      else if (data.who === 'jaguar') waiting.jaguar.resolve({ geometry: unpack(data.skin), list: data.list, cells: data.cells });
+      else fine[data.name].resolve(unpack(data.skin));
+      if (data.who === 'fine' ? !data.left : data.who === 'jaguar' && !order.fine) worker.terminate();
     };
     worker.postMessage(order);
   } catch {
     giveUp();
   }
-  return { sloth: waiting.sloth.promise, jaguar: waiting.jaguar.promise, dispose: () => worker?.terminate() };
+  return { sloth: waiting.sloth.promise, jaguar: waiting.jaguar.promise, dress: (name: Fine, animal: { wear(coat: BufferGeometry): void }) => void fine[name].promise.then((coat) => animal.wear(coat)), dispose: () => worker?.terminate() };
 }

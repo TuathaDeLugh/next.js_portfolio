@@ -1,5 +1,6 @@
-import { BufferAttribute, type BufferGeometry, Group, Mesh, Quaternion, Vector3, Vector4 } from 'three';
+import { BufferAttribute, type BufferGeometry, Group, Mesh, Quaternion, Sphere, Vector3, Vector4 } from 'three';
 import { type Air, clamp, createMould, createPaint, createRandom, type Creature, type Frame, mix, smooth } from '../kit';
+import type { Quality } from '../quality';
 import { createShy } from '../shy';
 
 type V3 = readonly [number, number, number];
@@ -138,14 +139,16 @@ function onBody(t: number, round: number, off = 0): V3 {
 
 /** Body, wing, tail, upper bill, lower bill, eye, legs, and the coverts above and below the tail. */
 const [BODY, WING, TAIL, UPPER, LOWER, EYE, LEG, OVER, UNDER] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+/** One feather of the wing. */
+const PLUME = 9;
 /** How much of the head's turn a point on the body takes part in. */
 const withHead = (t: number) => smooth(4.6, 7.6, t);
 
 /** `own` is how much it follows the head, the bill (up is minus), the tail and the body. The feet follow none of them. */
-function birdShape() {
+function birdShape(rich: boolean) {
   const skin = createSkin();
   const middle = new Vector3();
-  const [rows, sides] = [30, 18];
+  const [rows, sides] = rich ? [60, 36] : [30, 18];
 
   // Head, neck and body in one skin.
   const at = (i: number) => (i / rows) * LAST;
@@ -164,28 +167,33 @@ function birdShape() {
   for (const side of [1, -1]) {
     // The folded wing lies on the body from the shoulder to the root of the tail.
     const [long, across] = [11, 6];
-    const wing = Array.from({ length: long + 1 }, (_, i) =>
-      Array.from({ length: across + 1 }, (_, j): Corner => {
-        const s = i / long;
-        const c = j / across;
+    /** A place on the wing, `lift` above it. */
+    const onWing = (s: number, c: number, lift = 0): V3 => {
         const t = mix(5.35, 0.35, s);
         const top = mix(2.3, 2.72, smooth(0, 0.3, s)) - 0.35 * smooth(0.7, 1, s);
         const low = mix(top - 0.25, 1.02, Math.sqrt(smooth(0, 0.34, s))) + 1.25 * Math.pow(s, 3.2);
         const edge = Math.min(1, 5 * c * (1 - c) + 0.35) * smooth(0, 0.12, s);
-        const p = onBody(t, mix(top, Math.min(low, top - 0.1), c), 0.001 + 0.009 * edge + 0.016 * s * s);
-        return { at: [p[0], p[1], p[2] * side], own: [withHead(t) * 0.5, 0, 0, 1], look: [WING, s, c, side] };
+        const p = onBody(t, mix(top, Math.min(low, top - 0.1), c), 0.001 + 0.009 * edge + 0.016 * s * s + lift);
+        return [p[0], p[1], p[2] * side];
+    };
+    const wing = Array.from({ length: long + 1 }, (_, i) =>
+      Array.from({ length: across + 1 }, (_, j): Corner => {
+        const [s, c] = [i / long, j / across];
+        return { at: onWing(s, c), own: [withHead(mix(5.35, 0.35, s)) * 0.5, 0, 0, 1], look: [WING, s, c, side] };
       }),
     );
     skin.sheet(wing, false, (p) => middle.set(p.x * 0.3, 0.02, p.z * 4));
+    if (rich) layWing(skin, side, onWing);
 
     // The eye, a small dome.
     const eye = eyeAt(side);
     const out = eyeOut(side);
     const [u, v] = [new Vector3().crossVectors(out, new Vector3(0, 1, 0)).normalize(), new Vector3()];
     v.crossVectors(u, out).normalize();
-    const dome = [1, 0.8, 0.45, 0].map((r) =>
-      Array.from({ length: 10 }, (_, s): Corner => {
-        const a = (s / 10) * Math.PI * 2;
+    const facets = rich ? 24 : 10;
+    const dome = (rich ? [1, 0.92, 0.8, 0.62, 0.42, 0.2, 0] : [1, 0.8, 0.45, 0]).map((r) =>
+      Array.from({ length: facets }, (_, s): Corner => {
+        const a = (s / facets) * Math.PI * 2;
         const q = eye.clone().addScaledVector(u, Math.cos(a) * r * 0.0105).addScaledVector(v, Math.sin(a) * r * 0.0105).addScaledVector(out, 0.0062 * Math.sqrt(1 - r * r) - 0.0012);
         return { at: [q.x, q.y, q.z], own: [1, 0, 0, 1], look: [EYE, Math.cos(a) * r, Math.sin(a) * r, side] };
       }),
@@ -194,18 +202,18 @@ function birdShape() {
   }
 
   // The bill. Upper half: a high ridge over a flat floor. Lower half: a shallow trough.
-  const stations = 16;
+  const [stations, arch] = rich ? [44, 21] : [16, 7];
   for (const upper of [true, false]) {
     const end = upper ? 1 : 0.95;
     const shell = Array.from({ length: stations + 1 }, (_, i) => {
       const u = 1 - Math.pow(1 - i / stations, 1.35);
       const b = bill(u * end);
-      return Array.from({ length: 10 }, (_, s): Corner => {
-        // 0 to 7 go over the outside from one edge to the other, 8 and 9 lie on the inside.
-        const a = (s / 7) * Math.PI;
-        const inside = s > 7;
+      return Array.from({ length: arch + 3 }, (_, s): Corner => {
+        // The first go over the outside from one edge to the other, and the last two lie on the inside.
+        const a = (s / arch) * Math.PI;
+        const inside = s > arch;
         const k = inside ? 0 : Math.pow(Math.sin(a), 0.8);
-        const z = inside ? (s === 8 ? -0.5 : 0.5) : Math.sign(Math.cos(a)) * Math.pow(Math.abs(Math.cos(a)), 0.72);
+        const z = inside ? (s === arch + 1 ? -0.5 : 0.5) : Math.sign(Math.cos(a)) * Math.pow(Math.abs(Math.cos(a)), 0.72);
         const y = upper ? mix(b.edge, b.top, k) + (inside ? 0.004 * (1 - u) : 0) : mix(b.edge - 0.0008, b.low, k) - (inside ? 0.004 * (1 - u) : 0);
         return { at: [b.x, y, z * b.wide * (upper ? 1 : 0.9)], own: [1, upper ? -1 : 1, 0, 1], look: [upper ? UPPER : LOWER, u, k, inside ? 1 : 0] };
       });
@@ -225,13 +233,14 @@ function birdShape() {
     const k = Math.floor(f / 2);
     const fan = side * (0.03 + k * 0.055);
     const long = 0.222 - k * k * 0.0042;
-    const feather = Array.from({ length: 7 }, (_, i) =>
-      [-1, 0, 1].map((w): Corner => {
-        const t = i / 6;
-        const half = (0.017 + 0.0075 * t) * (i === 6 ? 0.66 : 1);
+    const last = rich ? 14 : 6;
+    const feather = Array.from({ length: last + 1 }, (_, i) =>
+      (rich ? [-1, -0.5, 0, 0.5, 1] : [-1, 0, 1]).map((w): Corner => {
+        const t = i / last;
+        const half = (0.017 + 0.0075 * t) * (rich ? Math.sqrt(1 - smooth(0.86, 1.03, t) ** 2) : i === last ? 0.66 : 1);
         const z = side * (0.006 + k * 0.006) + fan * t * long + w * half;
         const lift = 0.006 - k * 0.0035 - w * w * 0.002 - 0.03 * t * t - z * z * 1.4;
-        const d = 0.012 + t * long - (i === 6 ? 0.006 * w * w : 0);
+        const d = 0.012 + t * long - (i === last ? 0.006 * w * w : 0);
         return { at: [RUMP.x + back.x * d + over.x * lift, RUMP.y + back.y * d + over.y * lift, z], own: [0, 0, 1, 1], look: [TAIL, t, w, k] };
       }),
     );
@@ -286,7 +295,90 @@ function birdShape() {
       );
     }
   }
+  if (rich) layBody(skin);
   return skin.build();
+}
+
+/** One feather: corners from its root to its tip, three or five across. */
+function lay(skin: ReturnType<typeof createSkin>, place: (k: number, w: number) => Corner, out: Vector3, fine = false) {
+  skin.sheet((fine ? [0, 0.3, 0.6, 0.84, 0.95, 1] : [0, 0.4, 0.78, 1]).map((k) => [-1, 0, 1].map((w) => place(k, w))), false, () => out);
+}
+/** Half as wide as a feather is, along it. */
+const vane = (k: number) => (k < 0.45 ? mix(0.6, 1, k / 0.45) : Math.sqrt(Math.max(0.02, 1 - ((k - 0.45) / 0.56) ** 2.6)));
+
+/** The small feathers of its head, its throat and its body, in rows from the bill to the tail. Every one is painted as its root. */
+function layBody(skin: ReturnType<typeof createSkin>) {
+  const random = createRandom(66);
+  const out = new Vector3();
+  // How long the spine is between two rows of the profile.
+  const gap = (t: number) => Math.hypot(profile(t + 0.1, 0) - profile(t - 0.1, 0), profile(t + 0.1, 1) - profile(t - 0.1, 1)) / 0.2;
+  let row = 0;
+  for (let t = 10.35; t > 0.5; row++) {
+    const long = mix(0.011, 0.027, smooth(9.5, 3.5, t));
+    const wide = long * mix(0.56, 0.5, smooth(9.5, 3.5, t));
+    const around = Math.PI * (profile(t, 4) + (profile(t, 2) + profile(t, 3)) / 2);
+    const many = Math.round(around / (wide * 0.72));
+    for (let i = 0; i < many; i++) {
+      const round = ((i + 0.5 * (row % 2) + random.between(-0.18, 0.18)) / many) * Math.PI * 2;
+      const t0 = t + random.between(-0.14, 0.14) * (long / gap(t)) * 0.5;
+      const beside = Math.abs(Math.PI - Math.abs(Math.PI - round));
+      // None under the folded wing, on the bare skin round the eye, or where the bill begins.
+      if (t0 < 4.7 && t0 > 1.1 && beside > 1.25 && beside < 2.2) continue;
+      const at = onBody(t0, round);
+      const eye = eyeAt(Math.sign(at[2]) || 1);
+      if (Math.hypot((at[0] - eye.x - 0.003) / 0.031, (at[1] - eye.y) / 0.0255) < 1 || at[0] > 0.172) continue;
+      const size = random.between(0.9, 1.15);
+      const [lift, lean] = [long * random.between(0.05, 0.13), random.between(-0.12, 0.12)];
+      const down = (long * size) / gap(t0);
+      const radius = (profile(t0, 4) + profile(t0, Math.cos(round) > 0 ? 3 : 2)) / 2;
+      const middle = onBody(t0, round, 0.01);
+      out.set(middle[0] - at[0], middle[1] - at[1], middle[2] - at[2]);
+      lay(
+        skin,
+        (k, w) => {
+          const t1 = Math.max(0.05, t0 - down * k);
+          return {
+            at: onBody(t1, round + (w * vane(k) * wide * 0.5 * size + lean * k * long) / radius, mix(-0.0012, lift, k) - w * w * wide * 0.07),
+            own: [withHead(t1), 0, 1 - smooth(0, 1.8, t1), 1],
+            look: [BODY, t0, Math.cos(round), 1 + k],
+          };
+        },
+        out,
+      );
+    }
+    t -= (long * 0.42) / gap(t);
+  }
+}
+
+/** The feathers of a folded wing: small ones on the shoulder, a row of longer ones, and the long ones that fold together over the rump. */
+function layWing(skin: ReturnType<typeof createSkin>, side: number, onWing: (s: number, c: number, lift?: number) => V3) {
+  const random = createRandom(67);
+  const out = new Vector3(0.1, 0.1, side);
+  const feather = (s0: number, c0: number, ds: number, dc: number, lift: number, fine: boolean) => {
+    const lean = random.between(-0.02, 0.02);
+    const luck = random();
+    c0 = clamp(c0, dc * 0.52, 1 - dc * 0.52);
+    lay(
+      skin,
+      (k, w) => {
+        const s = Math.min(1, s0 + ds * k);
+        const c = clamp(c0 + w * vane(k) * dc * 0.5 + lean * k);
+        // How far it goes along when the wings lift.
+        const goes = s * (0.4 + 0.6 * c);
+        return { at: onWing(s, c, mix(0.0004, lift, k) - w * w * 0.0009 - 0.0006 * w), own: [withHead(mix(5.35, 0.35, s)) * 0.5, 0, 0, 1], look: [PLUME + 0.3 * luck, k, w, side * goes] };
+      },
+      out,
+      fine,
+    );
+  };
+  // The long ones first, the lowest at the bottom.
+  for (let i = 0; i < 9; i++) {
+    const k = i / 8;
+    feather(mix(0.42, 0.5, k), mix(0.86, 0.14, k), mix(0.5, 0.62, k), 0.2, 0.0022 + 0.0004 * i, true);
+  }
+  for (let i = 0; i < 9; i++) feather(0.34 + 0.02 * Math.sin(i * 2), mix(0.94, 0.06, i / 8), 0.24, 0.16, 0.0042, true);
+  for (let row = 0; row < 7; row++)
+    for (let i = 0; i < 9; i++) feather(0.3 - row * 0.043 + random.between(-0.008, 0.008), (i + 0.5 * (row % 2)) / 8.5, 0.125, 0.155, 0.005, false);
 }
 
 /** The bill at u, from the face (0) to its tip (1): its ridge, the line between its halves, its lower edge, and half its width. */
@@ -339,6 +431,9 @@ p = ${glsl(RUMP)} + about(vec3(0.0, 1.0, 0.0), uTail.y * a.z, about(vec3(0.0, 0.
 n = about(vec3(0.0, 0.0, 1.0), -uTail.x * a.z, n);
 // It breathes with its breast, and lifts its wings a little when it hops.
 p += n * uBreath * a.w * (1.0 - a.x) * (1.0 - a.z) * step(b.x, 1.5) * smoothstep(1.0, 3.5, b.x > 0.5 ? 3.0 : b.y);
+#ifdef RICH
+if (b.x > 8.5) p += vec3(-0.01, 0.045, 0.075 * sign(b.w)) * uWing * abs(b.w);
+#endif
 if (b.x > 0.5 && b.x < 1.5) p += vec3(-0.01, 0.045, 0.075 * b.w) * uWing * b.y * (0.4 + 0.6 * b.z);
 // The neck turns bit by bit from its root to the head.
 p = ${glsl(NECK)} + about(uHead.xyz, uHead.w * a.x, p - ${glsl(NECK)});
@@ -393,7 +488,29 @@ if (kind < 0.5) {
   float skin = 1.0 - smoothstep(0.88, 1.06, length(off) + fuzz * 0.14);
   vec3 blue = mix(vec3(0.13, 0.33, 0.62), vec3(0.24, 0.52, 0.80), smoothstep(0.35, 0.75, length(off)));
   blue *= 1.0 + 0.3 * fuzz;
+  #ifdef RICH
+    // Soft edges, where one feather lies on the next.
+    if (vB.w > 0.5) {
+      float k = vB.w - 1.0;
+      float soft = max(white, red * 0.6);
+      base *= mix(mix(0.62, 0.9, soft), mix(1.1, 1.02, soft), smoothstep(0.15, 0.75, k)) * (1.0 + 0.2 * (1.0 - soft) * smoothstep(0.86, 1.0, k));
+      shade = mix(mix(0.78, 0.94, soft), 1.0, k);
+    } else if (skin < 0.5 && vLocal.x < 0.17) base *= mix(0.6, 0.9, white);
+    // The bare skin is wrinkled.
+    base *= 1.0 - 0.22 * skin * smoothstep(0.35, 0.1, abs(fract(length(off) * 5.0 + fuzz * 0.9) - 0.5));
+  #endif
   base = mix(base, blue, skin);
+#ifdef RICH
+} else if (kind > 8.5) {
+  // A feather of the wing: a dark shaft, fine barbs that run out from it, and an edge that catches the sky.
+  float k = vB.y, w = vB.z, luck = (vB.x - 9.0) * 3.0;
+  float barbs = sin((k * 42.0 - abs(w) * 9.0) * 3.14) * smoothstep(0.0025, 0.0008, distance(uEye, vWorld) / uScreen.y);
+  base = black * (0.62 + 0.5 * smoothstep(0.05, 0.9, k) + 0.1 * barbs + 0.25 * (luck - 0.5));
+  base *= 1.0 - 0.4 * smoothstep(0.1, 0.03, abs(w));
+  base += vec3(0.045, 0.058, 0.075) * smoothstep(0.66, 0.98, max(abs(w), k));
+  base += vec3(0.06, 0.082, 0.11) * gloss * (1.4 + 0.5 * barbs);
+  shade = 0.62 + 0.38 * smoothstep(0.0, 0.5, k);
+#endif
 } else if (kind < 1.5) {
   // Small feathers on the shoulder, long ones further back.
   float s = vB.y, c = vB.z;
@@ -407,8 +524,15 @@ if (kind < 0.5) {
   base = black * mix(0.72 + 0.5 * scale, 0.55 + 0.75 * line, longer);
   base += vec3(0.06, 0.078, 0.10) * gloss * 1.6;
   shade = 0.55 + 0.45 * smoothstep(0.0, 0.1, min(c, 1.0 - c));
+  #ifdef RICH
+    base *= 0.6;
+  #endif
 } else if (kind < 2.5) {
   base = black * (0.85 + 0.35 * smoothstep(0.0, 0.12, abs(vB.z))) + vec3(0.06, 0.078, 0.10) * gloss;
+  #ifdef RICH
+    base *= 1.0 + 0.16 * sin((vB.y * 60.0 - abs(vB.z) * 7.0) * 3.14) * smoothstep(0.0025, 0.0008, distance(uEye, vWorld) / uScreen.y);
+    base += vec3(0.05, 0.062, 0.078) * smoothstep(0.8, 1.0, abs(vB.z));
+  #endif
   through = vec3(0.16, 0.1, 0.07);
   leafy = 0.5;
 } else if (kind < 4.5) {
@@ -434,9 +558,22 @@ if (kind < 0.5) {
   }
   base = mix(vec3(0.05, 0.045, 0.05), base, smoothstep(0.018, 0.034, u));
   if (vB.w > 0.02) base = mix(base, vec3(0.45, 0.13, 0.1), smoothstep(0.02, 0.3, vB.w));
+  #ifdef RICH
+    // Horn grows in sheets: fine streaks along the bill, faint steps across it, and small chips along its edge.
+    float streak = noise(vec2(vLocal.x * 24.0, v * 34.0 + 9.0 * sign(vLocal.z))) * 0.6 + noise(vec2(vLocal.x * 70.0, v * 90.0)) * 0.4 - 0.5;
+    float steps = smoothstep(0.12, 0.0, abs(fract(u * 9.0 + v * 0.5 + streak * 0.35) - 0.5));
+    base *= 1.0 + 0.34 * streak - 0.1 * steps;
+    base = mix(base, base * 0.72, smoothstep(0.62, 0.7, noise(vec2(vLocal.x * 130.0, v * 22.0))) * 0.22);
+    float wet = pow(clamp(dot(normalize(n + vec3(0.0, 0.25, 0.0) * streak), glossy), 0.0, 1.0), 30.0);
+    base += vec3(0.5, 0.5, 0.46) * wet * 0.34 * (1.0 + streak) + vec3(0.25, 0.28, 0.3) * rim * 0.3;
+    // It's a thin shell over a light froth of bone, so the sun comes through at its edges.
+    through = mix(vec3(1.15, 0.42, 0.08), base, 0.35);
+    leafy = 0.35 + 0.5 * smoothstep(0.35, 0.95, 1.0 - facing);
+  #else
   base += vec3(0.5, 0.5, 0.46) * pow(clamp(dot(n, glossy), 0.0, 1.0), 18.0) * 0.4 + vec3(0.25, 0.28, 0.3) * rim * 0.5;
   through = mix(vec3(0.95, 0.3, 0.05), base, 0.4);
   leafy = 0.45;
+  #endif
 } else if (kind < 5.5) {
   float r = length(vB.yz);
   base = mix(vec3(0.02, 0.016, 0.015), vec3(0.24, 0.11, 0.05), smoothstep(0.46, 0.56, r));
@@ -619,6 +756,19 @@ function follow(e: Ease, dt: number) {
   e.speed = (e.speed - e.keen * pull) * fade;
 }
 
+/** The bird in its feathers. The rich one is made in the worker, and put on with `wear`. */
+export function sculptToucan(quality: Quality = 'plain') {
+  const shape = birdShape(quality === 'rich');
+  // Leaning, hopping and looking about never take it out of this.
+  shape.boundingSphere = new Sphere(new Vector3(0, 0.15, 0), 0.65);
+  return shape;
+}
+
+export interface Toucan extends Creature {
+  /** Puts on finer feathers. */
+  wear(coat: BufferGeometry): void;
+}
+
 /** How long it calls, wipes its bill, and is in the air. */
 const CALL = 2.1;
 const WIPE = 2.3;
@@ -629,8 +779,9 @@ const CROUCH = 0.16;
  * A white-throated toucan on a branch of its own. The branch runs along x through the origin, and the bird sits on top of it at
  * x = 0, facing +x and a little towards +z.
  */
-export function createToucan(air: Air, { seed }: { seed: number }): Creature {
+export function createToucan(air: Air, { seed, made = sculptToucan() }: { seed: number; made?: BufferGeometry }): Toucan {
   const random = createRandom(seed);
+  const rich = air.quality === 'rich';
   const shy = createShy(1, 0.3);
   const uniforms = {
     uHead: { value: new Vector4(0, 1, 0, 0) },
@@ -645,12 +796,8 @@ export function createToucan(air: Air, { seed }: { seed: number }): Creature {
     uWing: { value: 0 },
     uCrouch: { value: 0 },
   };
-  const bird = new Mesh(birdShape(), createPaint(air, { declare: DECLARE, attributes: ATTRIBUTES, bend: BEND, paint: PAINT, uniforms }));
+  const bird = new Mesh(made, createPaint(air, { declare: (rich ? '#define RICH' : '') + DECLARE, attributes: ATTRIBUTES, bend: BEND, paint: PAINT, uniforms }));
   bird.position.y = BRANCH;
-  // Leaning, hopping and looking about never take it out of this.
-  bird.geometry.computeBoundingSphere();
-  bird.geometry.boundingSphere!.center.set(0, 0.15, 0);
-  bird.geometry.boundingSphere!.radius = 0.65;
   const perch = new Mesh(
     perchShape(seed),
     createPaint(air, {
@@ -796,6 +943,10 @@ export function createToucan(air: Air, { seed }: { seed: number }): Creature {
     bodies: [body],
     poke() {
       asked = true;
+    },
+    wear(coat) {
+      bird.geometry.dispose();
+      bird.geometry = coat;
     },
     step(frame) {
       const dt = Math.min(frame.dt, 0.1);

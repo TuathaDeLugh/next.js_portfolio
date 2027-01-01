@@ -1,5 +1,7 @@
 import { Bone, BufferAttribute, BufferGeometry, Color, Data3DTexture, DataTexture, Euler, FloatType, Group, Matrix4, Mesh, Quaternion, RGBAFormat, RGBAIntegerFormat, Skeleton, SkinnedMesh, Sphere, Uint16BufferAttribute, UnsignedShortType, Vector3 } from 'three';
 import { type Air, clamp, createMould, createPaint, createRandom, type Creature, type Frame, mix, type Random, smooth } from '../kit';
+import type { Quality } from '../quality';
+import { slim } from './slim';
 
 type V3 = readonly [number, number, number];
 const { PI, abs, cos, exp, hypot, max, min, sin, sqrt } = Math;
@@ -17,6 +19,8 @@ export interface Twig {
 
 const limbRadius = (x: number) => mix(0.2, 0.3, clamp((x + 3.5) / 7));
 const limbMiddle = (x: number): V3 => [x, -limbRadius(0) - (limbRadius(x) - limbRadius(0)) * 0.4 + 0.075 * (cos(x * 0.8) - 1), 0.13 * (1 - cos(x * 0.6))];
+/** Where the branch ends, inside the trunk it grows out of. */
+const TREE = 4.35;
 /** How far a point is outside the branch. */
 const limbFar = (x: number, y: number, z: number) => {
   const m = limbMiddle(x);
@@ -41,6 +45,8 @@ interface Lump {
   /** The bone at its other end, if it bends. */
   to?: BoneName;
   share?(x: number, y: number, z: number): number;
+  /** The way it points, for a limb. */
+  way?: V3;
   zone: Zone;
 }
 /** Lumps that share a frame, and how far from its origin they reach. */
@@ -64,7 +70,7 @@ function cone(a: V3, b: V3, ra: number, rb: number, melt: number, zone: Zone, fr
       const t = share(x, y, z);
       return hypot(x - a[0] - dx * t, y - a[1] - dy * t, z - a[2] - dz * t) - ra - (rb - ra) * t;
     },
-    melt, zone, from, to, share,
+    melt, zone, from, to, share, way: [dx, dy, dz],
   };
 }
 
@@ -161,7 +167,7 @@ const paw = (bone: BoneName): Lump[] => [
 /** Wrist, which way the toes point, and which way the back of the paw faces. */
 const PAWS = [
   { frame: frameOf([-0.098, -0.2, 0.312], [-0.32, -1, 0.1], [-0.55, 0.3, 0.8], BIG_PAW), bone: 'arm' as const },
-  { frame: frameOf([-0.41, 0.036, -0.01], [-0.93, -0.07, 0.4], [0, 1, 0], BIG_PAW), bone: 'root' as const },
+  { frame: frameOf([-0.41, 0.029, -0.01], [-0.93, -0.13, 0.4], [0, 1, 0], BIG_PAW), bone: 'root' as const },
   { frame: frameOf([0.458, -0.27, 0.32], [-0.45, -1, 0.08], [-0.6, 0.3, 0.75], BIG_PAW), bone: 'shin' as const },
 ];
 
@@ -181,7 +187,7 @@ const CLUMPS: Clump[] = [
     egg([-0.07, -0.05, 0.262], [0.09, 0.062, 0.058], 0.03, 'arm', 'arm', [-0.2, -1, 0.35], [-1, 0.2, 0]),
     // The far one lies along the branch under the chin.
     cone([-0.16, 0.15, -0.13], [-0.19, 0.055, -0.15], 0.098, 0.074, 0.06, 'shoulder', 'chest', 'root'),
-    cone([-0.19, 0.05, -0.15], [-0.41, 0.036, -0.01], 0.07, 0.049, 0.03, 'arm', 'root'),
+    cone([-0.19, 0.05, -0.15], [-0.41, 0.032, -0.01], 0.07, 0.047, 0.03, 'arm', 'root'),
     // Haunches, and hind legs that hang down either side.
     egg([0.48, 0.13, 0.155], [0.185, 0.14, 0.084], 0.05, 'thigh', 'root', [-1, -0.55, 0.5], [0, 1, 0.3]),
     cone([0.4, 0.07, 0.21], [0.35, 0.035, 0.248], 0.092, 0.073, 0.04, 'thigh', 'root'),
@@ -260,9 +266,9 @@ function belongs(x: number, y: number, z: number) {
 const KIND = { fur: 0, eyeR: 1, eyeL: 2, whisker: 3, ear: 4, tail: 5, tongue: 6 } as const;
 
 function createSkin() {
-  const [position, normal, color, own, puff, joint, weight, index]: number[][] = [[], [], [], [], [], [], [], []];
+  const [position, normal, color, own, puff, joint, weight, index, strand]: number[][] = [[], [], [], [], [], [], [], [], []];
   return {
-    position, normal, index,
+    position, normal, index, color, own,
     get corners() {
       return position.length / 3;
     },
@@ -277,6 +283,27 @@ function createSkin() {
         weight.push(bones[i]?.[1] ?? 0);
       }
       return position.length / 3 - 1;
+    },
+    /**
+     * A hair that grows at p, where the skin is as it is at corner `like`. All its corners stay at the root, which is how every hair has the one
+     * colour of the marking it grows in. `strand` is where it goes, and how wide each corner is.
+     */
+    hair(p: Vector3, n: Vector3, way: Vector3, like: number, wide: number, shade: number, mine: readonly number[] = own.slice(like * 4, like * 4 + 4)) {
+      const first = position.length / 3;
+      while (strand.length < first * 4) strand.push(0);
+      for (const side of [-1, 1, 0]) {
+        position.push(p.x, p.y, p.z);
+        normal.push(n.x, n.y, n.z);
+        for (let i = 0; i < 3; i++) color.push(color[like * 3 + i] * shade);
+        own.push(...mine);
+        puff.push(puff[like]);
+        for (let i = 0; i < 4; i++) {
+          joint.push(joint[like * 4 + i]);
+          weight.push(weight[like * 4 + i]);
+        }
+        strand.push(way.x, way.y, way.z, side * wide);
+      }
+      index.push(first, first + 1, first + 2);
     },
     /** A triangle whose front is the side its corners' normals point to. */
     face(a: number, b: number, c: number) {
@@ -298,6 +325,11 @@ function createSkin() {
       set('skinWeight', weight, 4);
       g.setAttribute('skinIndex', new Uint16BufferAttribute(joint, 4));
       g.setIndex(index);
+      if (strand.length) {
+        while (strand.length < position.length / 3 * 4) strand.push(0);
+        set('strand', strand, 4);
+        slim(g, { normal: 'signed', color: 'unit', own: 'half', skinWeight: 'shares', skinIndex: 'whole', strand: 'half' });
+      }
       return g;
     },
   };
@@ -431,14 +463,14 @@ const local = new Vector3();
 /** The fine patches, and the coarse one over the rest. They overlap by a finger, where both lie on the very same surface. */
 const inHead = (h: Vector3, grow: number) => h.x > -0.05 - grow && h.y > -0.092 - grow && h.length() < 0.25;
 const inPaw = (p: Vector3, grow: number) => p.x > 0.02 - grow && p.x < 0.15 && abs(p.y) < 0.07 && abs(p.z) < 0.08;
-const PATCHES: Patch[] = [
-  { frame: HEAD, from: [-0.11, -0.15, -0.14], to: [0.19, 0.14, 0.14], cell: 0.0128, covers: (h) => inHead(h, 0.03) },
-  ...PAWS.map(({ frame }): Patch => ({ frame, from: [-0.04, -0.07, -0.08], to: [0.16, 0.07, 0.08], cell: 0.0145, covers: (p) => inPaw(p, 0.028) })),
+const patchesOf = (rich: boolean): Patch[] => [
+  { frame: HEAD, from: [-0.11, -0.15, -0.14], to: [0.19, 0.14, 0.14], cell: rich ? 0.0066 : 0.0128, covers: (h) => inHead(h, 0.03) },
+  ...PAWS.map(({ frame }): Patch => ({ frame, from: [-0.04, -0.07, -0.08], to: [0.16, 0.07, 0.08], cell: rich ? 0.0074 : 0.0145, covers: (p) => inPaw(p, 0.028) })),
   {
     frame: new Matrix4(),
     from: [-0.62, -0.46, -0.45],
     to: [0.9, 0.5, 0.45],
-    cell: 0.0325,
+    cell: rich ? 0.0168 : 0.0325,
     covers: (_, g) => !inHead(local.copy(g).applyMatrix4(TO_HEAD), 0) && !CLUMPS.slice(2).some((c) => inPaw(local.copy(g).applyMatrix4(c.into), 0)) && g.x < 0.8,
   },
 ];
@@ -453,8 +485,8 @@ function alongTail(t: number) {
   return new Vector3(...([0, 1, 2].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f ** 3)) as [number, number, number]));
 }
 
-function addTail(skin: Skin) {
-  const [rings, sides] = [22, 9];
+function addTail(skin: Skin, rich: boolean) {
+  const [rings, sides] = rich ? [64, 20] : [22, 9];
   const first = skin.corners;
   const paint = new Color();
   const across = new Vector3(0, 0, 1);
@@ -510,14 +542,14 @@ const eyeFrame = (side: 1 | -1) => {
   return { out, up, across };
 };
 
-function addFace(skin: Skin, random: Random) {
+function addFace(skin: Skin, random: Random, rich: boolean) {
   const white = new Color('#ffffff');
   const turned = new Matrix4().extractRotation(HEAD);
   const place = (v: Vector3) => v.applyMatrix4(HEAD);
   for (const side of [1, -1] as const) {
     const { out, up, across } = eyeFrame(side);
     sheet(
-      skin, 12, 9,
+      skin, rich ? 30 : 12, rich ? 22 : 9,
       (u, v) => {
         const [az, el] = [(u - 0.5) * 2.9, (v - 0.5) * 2.5];
         const d = new Vector3(cos(el) * cos(az), sin(el), cos(el) * sin(az));
@@ -540,7 +572,7 @@ function addFace(skin: Skin, random: Random) {
     };
     for (const back of [0, 1])
       sheet(
-        skin, 7, 6,
+        skin, rich ? 16 : 7, rich ? 14 : 6,
         (i, j) => {
           const [u, v] = [(i * 2 - 1) * 0.999, mix(-0.45, 0.995, sin((j * PI) / 2))];
           const p = surface(u, v, back);
@@ -551,6 +583,19 @@ function addFace(skin: Skin, random: Random) {
         },
         side > 0 ? 'earR' : 'earL', white,
       );
+    // Fur on the ears: short on their backs, longer at the rims, and a few long hairs across the hollow.
+    if (rich)
+      for (let i = 0; i < 2400; i++) {
+        const back = i % 3 ? 1 : 0;
+        const [u, v] = [(random() * 2 - 1) * 0.985, mix(-0.4, 0.98, random() ** 0.7)];
+        const rim = max(abs(u), v);
+        if (!back && rim < 0.62 && random() < 0.75) continue;
+        const p = surface(u, v, back);
+        const n = front.clone().multiplyScalar(back ? -1 : 1).addScaledVector(wide, u * 0.7).addScaledVector(tall, max(0, v) * 0.5).normalize();
+        const way = tall.clone().addScaledVector(wide, back ? u * 0.7 : -u * 0.5).addScaledVector(n, 0.28 + 0.2 * random()).normalize().multiplyScalar((back ? 0.0075 : mix(0.015, 0.008, rim)) * random.between(0.7, 1.3));
+        const like = skin.corners - 1 - Math.floor(random() * 40);
+        skin.hair(place(p), n.applyMatrix4(turned), way.applyMatrix4(turned), like, 0.00042, random.between(0.9, 1.1), [KIND.ear, u, v, back]);
+      }
     // Whiskers, thin and a little uneven.
     for (let i = 0; i < 7; i++) {
       const brow = i > 4;
@@ -587,6 +632,92 @@ function addFace(skin: Skin, random: Random) {
 // Markings. Every spot has a place of its own on the skin. The shader draws it there, so none is ever stretched, and looks up
 // which ones are near in a coarse grid.
 // ---------------------------------------------------------------------------------------------------------------------
+
+/** The way the hair lies: back from the nose, along the sides to the tail, and down the legs to the toes. */
+function lies(p: Vector3, n: Vector3, into: Vector3) {
+  into.set(0, 0, 0);
+  let near = 9;
+  const found: { d: number; way: Vector3 }[] = [];
+  for (const { into: inside, out, reach, scale, lumps } of CLUMPS) {
+    const q = p.clone().applyMatrix4(inside);
+    if (q.length() > reach) continue;
+    for (const lump of lumps) {
+      if (lump.melt < 0) continue;
+      const d = lump.far(q.x, q.y, q.z) * scale;
+      near = min(near, d);
+      const way = new Vector3();
+      if (lump.zone === 'head') way.set(q.x - 0.16, q.y - 0.012, q.z * 1.2).transformDirection(out);
+      else if (lump.zone === 'paw') way.set(1, 0, 0).transformDirection(out);
+      else if ((lump.zone === 'arm' || lump.zone === 'shin') && lump.way) way.set(...lump.way).normalize();
+      else if (lump.zone === 'thigh') way.set(0.75, -0.66, 0);
+      else if (lump.zone === 'shoulder') way.set(0.8, -0.6, 0);
+      else way.set(1, -0.28, 0);
+      found.push({ d, way });
+    }
+  }
+  for (const { d, way } of found) into.addScaledVector(way, exp((near - d) / 0.03));
+  return into.addScaledVector(n, -into.dot(n)).normalize();
+}
+
+/** Its coat: short close hair, everywhere but on the nose, the lips and the lids. */
+function addCoat(skin: Skin, random: Random, count: number) {
+  const { index, position, normal, own } = skin;
+  const total = index.length / 3;
+  const [a, b, c, n, p, h, way, side] = Array.from({ length: 8 }, () => new Vector3());
+  const at = (list: number[], i: number, into: Vector3) => into.set(list[i * 3], list[i * 3 + 1], list[i * 3 + 2]);
+  /** Shorter hair stands closer together. */
+  const close = (i: number) => 1 + 3.4 * own[i * 4 + 1] * +(own[i * 4] === KIND.fur) + 2 * own[i * 4 + 2];
+  const sums = new Float32Array(total);
+  let sum = 0;
+  for (let f = 0; f < total; f++) {
+    at(position, index[f * 3], a);
+    sums[f] = sum += b.subVectors(at(position, index[f * 3 + 1], b), a).cross(c.subVectors(at(position, index[f * 3 + 2], c), a)).length() * close(index[f * 3]);
+  }
+  for (let i = 0, f = 0; i < count; i++) {
+    // One in every equal share of the skin, so that there's nowhere bare.
+    const want = ((i + random()) / count) * sum;
+    while (f < total - 1 && sums[f] < want) f++;
+    const k = sqrt(random());
+    const w = random();
+    const three = [1 - k, k * (1 - w), k * w];
+    const like = index[f * 3 + three.indexOf(max(...three))];
+    p.set(0, 0, 0);
+    n.set(0, 0, 0);
+    three.forEach((share, j) => {
+      p.addScaledVector(at(position, index[f * 3 + j], a), share);
+      n.addScaledVector(at(normal, index[f * 3 + j], a), share);
+    });
+    n.normalize();
+    const bark = limbFar(p.x, p.y, p.z);
+    if (bark < 0.002) continue;
+    const isTail = own[like * 4] === KIND.tail;
+    const [head, paw] = [isTail ? 0 : own[like * 4 + 1], own[like * 4 + 2]];
+    let long = mix(mix(0.0155, 0.0064, head), 0.0075, paw);
+    if (isTail) {
+      const t = own[like * 4 + 1];
+      way.subVectors(alongTail(min(1, t + 0.02)), alongTail(max(0, t - 0.02))).normalize();
+      way.addScaledVector(n, -way.dot(n)).normalize();
+      long = 0.0135;
+    } else {
+      lies(p, n, way);
+      if (head > 0.5) {
+        h.copy(p).applyMatrix4(TO_HEAD);
+        const z = abs(h.z);
+        // The nose, the eyes and the line of the lips stay bare.
+        if (h.x > 0.139 && h.y > -0.012 && z < 0.021) continue;
+        if (hypot((h.x - EYE.at[0]) * 0.55, h.y - EYE.at[1], (z - EYE.at[2]) * 0.9) < 0.0175) continue;
+        // Longer on the cheeks and behind them, very short on the bridge of the nose.
+        long *= mix(0.55, 1.75, smooth(0.11, -0.02, h.x));
+      } else long *= 1 + 0.75 * smooth(-0.2, -0.75, n.y) + 0.35 * smooth(-0.16, -0.3, p.x);
+    }
+    long *= random.between(0.72, 1.28);
+    side.crossVectors(n, way);
+    way.addScaledVector(side, random.between(-0.2, 0.2)).addScaledVector(n, mix(0.2, 0.34, random())).normalize();
+    // Where the cat lies on the bark, the hair is pressed flat.
+    if (bark < 0.03 && limbFar(p.x + way.x * long, p.y + way.y * long, p.z + way.z * long) < 0.002) continue;
+    skin.hair(p, n, way.multiplyScalar(long), like, mix(0.00095, 0.00048, max(head, paw * 0.7)) * random.between(0.8, 1.25), random.between(0.9, 1.1));
+  }
+}
 
 interface Mark {
   at: Vector3;
@@ -731,6 +862,8 @@ const f = (v: number) => v.toFixed(5);
 const DECLARE = /* glsl */ `
 varying vec4 vOwn;
 varying vec3 vRest;
+/** How far along a hair, or -1 on the skin. */
+varying float vHair;
 uniform mat4 uToHead, uToPaw[3];
 uniform highp sampler2D uSpots;
 uniform highp usampler3D uCells;
@@ -749,10 +882,27 @@ vec3 transformed = p, objectNormal = n;
 #include <skinning_vertex>
 p = transformed;
 n = objectNormal;
+vHair = -1.0;
+#ifdef RICH
+if (dot(strand.xyz, strand.xyz) > 0.0) {
+  vHair = strand.w == 0.0 ? 1.0 : 0.0;
+  vec3 hair = (skinMatrix * vec4(strand.xyz, 0.0)).xyz;
+  p += hair * vHair;
+  // It shows its width to the eye, and from far away it's never much thinner than a pixel, or it would glitter.
+  vec3 toEye = (uEye - (modelMatrix * vec4(p, 1.0)).xyz) * mat3(modelMatrix);
+  vec3 over = cross(normalize(hair), normalize(toEye) + n * 0.25);
+  float pixel = length(toEye) / (projectionMatrix[1][1] * uScreen.y * 0.5);
+  p += over / max(length(over), 0.25) * sign(strand.w) * max(abs(strand.w), pixel * 0.42);
+}
+#endif
 `;
 
 const PAINT = /* glsl */ `
 float px = length(fwidth(vLocal));
+#ifdef RICH
+  // A hair has one colour all along, so how fast that changes has to come from how far off it is.
+  px = max(px, distance(uEye, vWorld) / uScreen.y);
+#endif
 vec3 ink = vec3(0.105, 0.068, 0.048);
 vec3 toEye = normalize(uEye - vWorld);
 if (vOwn.x < 0.5 || vOwn.x > 4.5 && vOwn.x < 5.5) {
@@ -799,11 +949,11 @@ if (vOwn.x < 0.5 || vOwn.x > 4.5 && vOwn.x < 5.5) {
       // A ring that fills the room between its neighbours, made of dabs that thin out and break here and there, with a dot or two inside.
       float e = min(1.0 - d1, (d2 - d1) * 0.5) * r1 - 0.003;
       float dabs = noise(uv1 * 2.1 + seed);
-      float wide = r1 * clamp(0.74 * dabs - 0.06, 0.0, 0.36) + 0.001;
+      float wide = r1 * clamp(0.9 * dabs - 0.14, 0.0, 0.4) + 0.001;
       float band = smoothstep(-soft, soft, e) * smoothstep(soft, -soft, e - wide);
       float within = smoothstep(0.0, 0.006, e - wide * 0.4);
       base = mix(base, base * vec3(0.84, 0.7, 0.54), within * 0.7);
-      mark = band * smoothstep(0.1, 0.16, dabs);
+      mark = band * smoothstep(0.2, 0.28, dabs);
       if (r1 > 0.03) {
         for (int i = 0; i < 3; i++) {
           vec2 c = vec2(hash(vec2(seed, float(i) + 0.3)), hash(vec2(float(i) + 7.1, seed))) - 0.5;
@@ -868,6 +1018,12 @@ if (vOwn.x < 0.5 || vOwn.x > 4.5 && vOwn.x < 5.5) {
     }
   }
   base = mix(base, ink, mark * 0.94);
+  #ifdef RICH
+    // Dark between the hairs, and light on their tips.
+    base *= vHair < 0.0 ? 0.74 : mix(0.66, 1.16, vHair);
+  #endif
+  // Living things keep some colour even where little light comes down.
+  base *= 1.0 + 0.55 * (1.0 - smoothstep(2.0, 36.0, vWorld.y)) + 0.35 * uNight;
   // Short hair catches the light where the body turns away.
   float rim = pow(1.0 - abs(dot(n, toEye)), 3.0);
   base += vec3(0.5, 0.42, 0.3) * rim * 0.45 * shade;
@@ -899,6 +1055,9 @@ if (vOwn.x < 0.5 || vOwn.x > 4.5 && vOwn.x < 5.5) {
 } else if (vOwn.x < 4.5) {
   float edge = max(abs(vOwn.y), vOwn.z);
   float rough = (noise3(vLocal * 150.0) - 0.5) * 0.25;
+  #ifdef RICH
+    if (vHair >= 0.0) shade *= mix(0.7, 1.15, vHair);
+  #endif
   if (vOwn.w > 0.5) base = mix(ink, vec3(0.93, 0.84, 0.66), smoothstep(0.5, 0.3, length(vec2(vOwn.y, vOwn.z - 0.42)) + rough * 0.6));
   else {
     base = mix(vec3(0.3, 0.2, 0.16), vec3(0.93, 0.85, 0.72), smoothstep(0.15, 0.75, edge + rough + (noise(vec2(vOwn.y * 14.0, vOwn.z * 2.0)) - 0.5) * 0.5));
@@ -915,24 +1074,45 @@ if (vOwn.x < 0.5 || vOwn.x > 4.5 && vOwn.x < 5.5) {
 // The branch
 // ---------------------------------------------------------------------------------------------------------------------
 
-function createLimb(random: Random) {
-  const mould = createMould();
-  const twigs: Twig[] = [];
-  const bark = new Color();
+/** The bark at x, `a` round from the side you see (0) over the top (a quarter turn). */
+function barkOf(random: Random) {
   const waves = Array.from({ length: 7 }, () => [random.between(0.8, 5), Math.round(random.between(1, 4)), random() * 6, random.between(0.006, 0.02)] as const);
   /** The bark, a little lumpy, with a cushion of moss on top that the cat has pressed flat. */
-  const surface = (x: number, a: number) => {
+  return (x: number, a: number) => {
     const m = limbMiddle(x);
     const lumps = waves.reduce((s, [fx, fa, phase, size]) => s + sin(x * fx + a * fa + phase) * size, 0);
     const lain = smooth(1.25, 0.95, abs(x - 0.1));
     const moss = smooth(-0.1, 0.9, sin(a)) * (0.018 + 0.028 * (0.5 + 0.5 * sin(x * 7.3 + a * 2)) * (0.5 + 0.5 * sin(x * 3.1 + 1)));
-    const r = limbRadius(x) + lumps * (1 - 0.75 * lain) + moss * (1 - lain);
+    const r = limbRadius(x) * (1 + 0.3 * smooth(3.3, TREE, x) ** 2) + lumps * (1 - 0.75 * lain) + moss * (1 - lain);
     return new Vector3(x, m[1] + sin(a) * r, m[2] + cos(a) * r);
   };
+}
+
+/** The middle of that trunk, as high as the branch. */
+export const TRUNK: V3 = [TREE + 0.1, limbMiddle(TREE)[1], limbMiddle(TREE)[2]];
+
+/** The ants' road along the jaguar's limb: over the top from behind, along the side you see, down under its paws and its tail, and back again. */
+export function antRoad(seed: number) {
+  const surface = barkOf(createRandom(seed));
+  return (u: number, at: Vector3, up: Vector3) => {
+    const x = mix(3.3, -3.3, u);
+    const a = 0.34 + 0.1 * sin(x * 2.3) + 0.07 * sin(x * 5.1 + 1) - 0.98 * smooth(1.75, 1.0, x) * smooth(-0.95, -0.3, x) + 2 * smooth(2.75, 3.3, abs(x));
+    at.copy(surface(x, a));
+    const along = surface(x + 0.02, a).sub(surface(x - 0.02, a));
+    up.copy(surface(x, a + 0.05).sub(surface(x, a - 0.05)).cross(along)).normalize();
+    if (up.y * sin(a) + up.z * cos(a) < 0) up.negate();
+  };
+}
+
+function createLimb(random: Random, rich: boolean) {
+  const mould = createMould();
+  const twigs: Twig[] = [];
+  const bark = new Color();
+  const surface = barkOf(random);
   const rows: number[] = [];
-  for (let x = -3.5; x < 3.5; x += abs(x - 0.1) < 1.2 ? 0.2 : 0.27) rows.push(x);
-  rows.push(3.5);
-  const sides = 13;
+  for (let x = -3.5; x < TREE; x += (abs(x - 0.1) < 1.2 ? 0.2 : 0.35) * (rich ? 0.25 : 1)) rows.push(x);
+  rows.push(TREE);
+  const sides = rich ? 40 : 12;
   const first = mould.corners;
   rows.forEach((x, i) => {
     for (let s = 0; s <= sides; s++) {
@@ -980,7 +1160,7 @@ function createLimb(random: Random) {
     const x = random.between(-3.4, 3.4);
     const a = PI * 1.5 + random.between(-0.7, 0.7);
     const long = random.between(0.08, 0.26);
-    for (let j = 0; j < 7; j++) {
+    for (let j = 0; j < (rich ? 7 : 4); j++) {
       const p = surface(x + random.between(-0.07, 0.07), a + random.between(-0.15, 0.15));
       const [l, w, lean] = [long * random.between(0.3, 1), random.between(0.004, 0.008), random.between(-0.02, 0.02)];
       const n: V3 = [0, 0.3, a > PI * 1.5 ? 0.95 : -0.95];
@@ -1053,19 +1233,29 @@ function ease(at: number) {
 export interface Jaguar extends Creature {
   /** Places on the branch where leaves may grow. */
   twigs: Twig[];
+  /** Puts on a finer coat of the same shape. */
+  wear(coat: BufferGeometry): void;
 }
 
 /**
  * A jaguar that rests on a mossy limb. The limb runs about 7 m along x with its thin end at -x, and the cat lies along its top with its
  * head towards -x, turned a little to +z, where the camera should be. The origin is the top of the limb under its chest.
  */
-export function sculptJaguar(seed: number) {
+export function sculptJaguar(seed: number, quality: Quality = 'plain') {
   const random = createRandom(seed + 50);
-  const skin = createSkin();
-  PATCHES.forEach((patch) => stretch(skin, patch));
-  addTail(skin);
-  const marks = scatter(skin, random);
-  addFace(skin, random);
+  const rich = quality === 'rich';
+  const shape = (fine: boolean) => {
+    const skin = createSkin();
+    patchesOf(fine).forEach((patch) => stretch(skin, patch));
+    addTail(skin, fine);
+    return skin;
+  };
+  const plain = shape(false);
+  // Its spots are where they'd be on the plain one, so nobody sees them move when it puts on its fine coat.
+  const marks = scatter(plain, random);
+  const skin = rich ? shape(true) : plain;
+  if (rich) addCoat(skin, createRandom(seed + 51), 64000);
+  addFace(skin, random, rich);
   return { geometry: skin.build(), ...pattern(marks, random) };
 }
 
@@ -1074,11 +1264,10 @@ export function createJaguar(air: Air, { seed, made = sculptJaguar(seed) }: { se
   const random = createRandom(seed);
   const group = new Group();
 
-  const limb = createLimb(random);
+  const limb = createLimb(random, air.quality === 'rich');
   const wood = new Mesh(limb.geometry, createPaint(air, { paint: BARK }));
   group.add(wood);
 
-  const { geometry } = made;
   const { spots, grid } = asTextures(made);
   const uniforms = {
     uToHead: { value: TO_HEAD },
@@ -1089,7 +1278,7 @@ export function createJaguar(air: Air, { seed, made = sculptJaguar(seed) }: { se
     uGaze: { value: [new Vector3(1, 0, 0), new Vector3(1, 0, 0)] },
     uLids: { value: [0.4, 0.4] as [number, number] },
   };
-  const fur = createPaint(air, { paint: PAINT, bend: BEND, declare: DECLARE, attributes: 'attribute vec4 own;\nattribute float puff;\n#include <skinning_pars_vertex>\n', uniforms });
+  const fur = createPaint(air, { paint: PAINT, bend: BEND, declare: `${air.quality === 'rich' ? '#define RICH' : ''}${DECLARE}`, attributes: 'attribute vec4 own, strand;\nattribute float puff;\n#include <skinning_pars_vertex>\n', uniforms });
 
   const bones = new Map<BoneName, Bone>();
   for (const name of BONES) {
@@ -1103,7 +1292,7 @@ export function createJaguar(air: Air, { seed, made = sculptJaguar(seed) }: { se
     bones.set(name, bone);
   }
   const bone = (name: BoneName) => bones.get(name)!;
-  const cat = new SkinnedMesh(geometry, fur);
+  const cat = new SkinnedMesh(made.geometry, fur);
   cat.add(bone('root'));
   cat.updateMatrixWorld(true);
   const skeleton = new Skeleton(BONES.map(bone));
@@ -1313,11 +1502,15 @@ export function createJaguar(air: Air, { seed, made = sculptJaguar(seed) }: { se
       if (moving) until = clock + 5;
       else raised = !raised;
     },
+    wear(coat) {
+      cat.geometry.dispose();
+      cat.geometry = coat;
+    },
     step,
     dispose() {
       limb.geometry.dispose();
       wood.material.dispose();
-      geometry.dispose();
+      cat.geometry.dispose();
       fur.dispose();
       spots.dispose();
       grid.dispose();

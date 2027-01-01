@@ -1,8 +1,11 @@
 import { type BufferGeometry, DoubleSide, Euler, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, ShaderMaterial, Sphere, Vector3, Vector4 } from 'three';
 import { type Air, clamp, COMMON, createMould, createPaint, createRandom, type Frame, LIGHT, mix, type Mould, type Part, smooth } from './kit';
+import { layDown, layFeathers } from './plumage';
+import type { Quality } from './quality';
 
 // The guide: a male crimson topaz, Topaza pella. He's built lying level with his bill along +z and his back along +y, about three times life size.
 // Everything that bends (neck, tail, feet, feathers, wings) bends in the vertex shader, so he's three draw calls.
+// On a good graphics card every small feather is a sheet of its own (plumage.ts). Otherwise they're painted on his skin.
 
 /** Where the lead wants him. */
 export interface Flying {
@@ -79,6 +82,8 @@ export function createFlight(seed = 7) {
     hopZ: still(),
     startle: still(),
     flash: still(),
+    blink: still(),
+    tongue: still(),
   };
   const out = {
     ...s,
@@ -99,6 +104,10 @@ export function createFlight(seed = 7) {
   let side = 1;
   let nextGlance = 0.8;
   const glance = { yaw: 0, pitch: 0, roll: 0 };
+  let nextBlink = 1.7;
+  let nextTaste = 4;
+  /** Now and then he slips aside to see something from there, and comes back. */
+  const dart = { x: 0, y: 0, z: 0, next: 5.5, away: false };
 
   // The frame being worked on. Kept out here so that nothing is made anew every frame.
   let dt = 0;
@@ -117,7 +126,7 @@ export function createFlight(seed = 7) {
     return Math.abs(a) > 2.9 && a * s.yaw.rate < 0 ? a - Math.sign(a) * TURN : a;
   };
   /** The tiny corrections of something that stands still in the air. */
-  const sway = (a: number, b: number) => (Math.sin(clock * a + b) * 0.6 + Math.sin(clock * a * 1.73 + b * 2.1) * 0.4) * awake;
+  const sway = (a: number, b: number) => (Math.sin(clock * a + b) * 0.5 + Math.sin(clock * a * 1.73 + b * 2.1) * 0.34 + Math.sin(clock * a * 2.91 + b * 4.3) * 0.16) * awake;
 
   return {
     pose: out,
@@ -174,8 +183,8 @@ export function createFlight(seed = 7) {
 
       const sin = Math.sin(s.yaw.at);
       const cos = Math.cos(s.yaw.at);
-      const forward = vx * sin + vz * cos;
-      const left = vx * cos - vz * sin;
+      const forward = (vx + s.hopX.rate) * sin + (vz + s.hopZ.rate) * cos;
+      const left = (vx + s.hopX.rate) * cos - (vz + s.hopZ.rate) * sin;
       const climb = speed > 0.05 ? Math.atan2(vy, Math.max(level, 0.05)) : 0;
       const calm = 1 - fast;
 
@@ -200,6 +209,24 @@ export function createFlight(seed = 7) {
       ease(s.headPitch, mix(mix(tip + glance.pitch * look, clamp(climb * 0.75, -0.9, 1), fast), 0.42, r), mix(13, 4, r));
       ease(s.headRoll, s.roll.at * 0.3 + glance.roll * look, mix(15, 4, r));
 
+      if (moving) {
+        nextBlink -= dt;
+        if (nextBlink < -0.1) nextBlink = random() < 0.2 ? 0.25 : random.between(1.6, 6.5);
+        nextTaste -= dt;
+        if (nextTaste < -0.13) nextTaste = random() < 0.4 ? 0.2 : random.between(5, 16);
+        dart.next -= dt;
+        if (dart.next < 0) {
+          dart.away = !dart.away;
+          const aside = (random() < 0.5 ? -1 : 1) * random.between(0.035, 0.085);
+          dart.x = dart.away ? cos * aside : 0;
+          dart.z = dart.away ? -sin * aside : 0;
+          dart.y = dart.away ? random.between(-0.03, 0.045) : 0;
+          dart.next = dart.away ? random.between(0.6, 2.2) : random.between(4, 12);
+        }
+      }
+      ease(s.blink, moving && nextBlink < 0 ? 1 : 0, 55);
+      ease(s.tongue, moving && nextTaste < 0 ? look : 0, 34);
+
       // The tail does the balancing.
       const spread = 0.34 + sway(2.3, 1.1) * 0.13 + Math.min(0.35, Math.abs(s.yaw.rate) * 0.09) + brake * 0.55 + s.startle.at * 0.4;
       ease(s.fan, mix(spread * (1 - 0.94 * clamp(fast - brake)), 0.05, r), 9, 0.75);
@@ -208,13 +235,13 @@ export function createFlight(seed = 7) {
       ease(s.lagX, clamp(-s.yaw.rate * 0.09 - left * 0.1 * calm, -0.6, 0.6) + sway(1.1, 3) * 0.08 * calm, 5.5, 0.4);
       ease(s.lagY, clamp(-0.3 * Math.cos(s.pitch.at) * (1 - 0.8 * fast) - vy * 0.05 * calm, -0.7, 0.5) + sway(1.4, 5) * 0.05 * calm, 5.5, 0.4);
 
-      ease(s.hopX, 0, 7.5);
-      ease(s.hopY, 0, 7.5);
-      ease(s.hopZ, 0, 7.5);
+      ease(s.hopX, moving ? dart.x * look : 0, 7.5);
+      ease(s.hopY, moving ? dart.y * look : 0, 7.5);
+      ease(s.hopZ, moving ? dart.z * look : 0, 7.5);
       out.offset.set(s.hopX.at, s.hopY.at, s.hopZ.at);
       const far = out.offset.length();
       if (far > 1e-6) out.offset.multiplyScalar(1 / Math.pow(1 + Math.pow(far / (HOP * 0.94), 6), 1 / 6));
-      const drift = 0.0075 * (1 - 0.7 * fast);
+      const drift = 0.011 * (1 - 0.7 * fast);
       out.offset.x += sway(1.7, 0) * drift;
       out.offset.y += sway(2.3, 4) * drift;
       out.offset.z += sway(1.3, 2) * drift;
@@ -232,33 +259,33 @@ export function createFlight(seed = 7) {
 
 /** From the bill to the tail: where along him, then his back, his belly, half his width, and how high the widest line runs. */
 const BODY: readonly (readonly [number, number, number, number, number])[] = [
-  [0.1585, 0.0046, -0.0012, 0.0036, 0.0019],
-  [0.154, 0.009, -0.0046, 0.0072, 0.002],
-  [0.1465, 0.0162, -0.0092, 0.0128, 0.0024],
-  [0.137, 0.0234, -0.0142, 0.0182, 0.003],
-  [0.126, 0.0288, -0.0192, 0.023, 0.0034],
-  [0.113, 0.0316, -0.0236, 0.026, 0.0028],
-  [0.099, 0.0316, -0.0278, 0.027, 0.001],
-  [0.085, 0.0298, -0.032, 0.0274, -0.001],
-  [0.069, 0.0288, -0.0374, 0.03, -0.003],
-  [0.051, 0.0296, -0.0426, 0.0342, -0.005],
-  [0.031, 0.0308, -0.0456, 0.0372, -0.006],
-  [0.009, 0.031, -0.0452, 0.0378, -0.006],
-  [-0.014, 0.0294, -0.041, 0.0358, -0.005],
-  [-0.037, 0.0262, -0.0342, 0.0318, -0.003],
-  [-0.058, 0.022, -0.0262, 0.0266, -0.001],
-  [-0.078, 0.0172, -0.0188, 0.0216, 0],
+  [0.1585, 0.0048, -0.0012, 0.0038, 0.0019],
+  [0.154, 0.0102, -0.0048, 0.008, 0.002],
+  [0.1465, 0.0184, -0.0096, 0.0142, 0.0024],
+  [0.137, 0.0256, -0.0148, 0.0198, 0.003],
+  [0.126, 0.0304, -0.0194, 0.0243, 0.0034],
+  [0.113, 0.0318, -0.0231, 0.0262, 0.0028],
+  [0.099, 0.0297, -0.0264, 0.0258, 0.001],
+  [0.085, 0.027, -0.0304, 0.026, -0.001],
+  [0.069, 0.0276, -0.0372, 0.0296, -0.003],
+  [0.051, 0.0298, -0.0439, 0.0348, -0.005],
+  [0.031, 0.0313, -0.0472, 0.0378, -0.006],
+  [0.009, 0.0308, -0.0462, 0.0382, -0.006],
+  [-0.014, 0.0285, -0.0412, 0.0356, -0.005],
+  [-0.037, 0.0248, -0.0334, 0.0308, -0.003],
+  [-0.058, 0.0205, -0.025, 0.0254, -0.001],
+  [-0.078, 0.0162, -0.018, 0.0208, 0],
   [-0.098, 0.0124, -0.0124, 0.0176, 0],
   [-0.118, 0.008, -0.007, 0.014, 0.0005],
   [-0.136, 0.0036, -0.0016, 0.0086, 0.001],
 ];
-const EYE = { x: 0.0196, y: 0.0062, z: 0.1285, r: 0.0064 };
+const EYE = { x: 0.0204, y: 0.0066, z: 0.128, r: 0.0073 };
 /** Where the head turns, where the tail turns and where the wings are joined on. */
 const NECK = [0, -0.004, 0.078] as const;
 const RUMP = [0, 0.002, -0.09] as const;
 const SHOULDER = [0.0225, 0.0135, 0.05] as const;
 
-const KIND = { feathers: 0, bill: 1, eye: 2, tail: 3, streamer: 4, foot: 5 } as const;
+const KIND = { feathers: 0, bill: 1, eye: 2, tail: 3, streamer: 4, foot: 5, plume: 6, down: 7, tongue: 8 } as const;
 
 const spline = (a: number, b: number, c: number, d: number, t: number) =>
   0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
@@ -298,10 +325,11 @@ function limb(m: Mould, kind: number, points: readonly Vector3[], thick: (k: num
   });
 }
 
-function bodyShape() {
+function bodyShape(rich: boolean) {
   const m = createMould();
-  /** Where each corner goes when he sits: in the group's own coordinates, for the feet alone. */
+  /** For the feet, where each corner goes when he sits, in the group's own coordinates. For a small feather, where on his skin it's rooted. */
   const seat: number[] = [];
+  const rooted = (corner: number, at: readonly [number, number, number]) => at.forEach((v, i) => (seat[corner * 3 + i] = v));
 
   const sides = 24;
   const rows = (BODY.length - 1) * 2;
@@ -326,15 +354,22 @@ function bodyShape() {
   }
 
   // A fine black bill, as long as his head, curved a little downwards.
-  const bill = Array.from({ length: 10 }, (_, i) => {
-    const k = i / 9;
+  const joints = rich ? 21 : 10;
+  const bill = Array.from({ length: joints }, (_, i) => {
+    const k = i / (joints - 1);
     return new Vector3(0, 0.0022 - 0.009 * k * k, 0.147 + 0.086 * k);
   });
-  limb(m, KIND.bill, bill, (k) => mix(0.0039, 0.0009, Math.pow(k, 0.7)) * (k > 0.99 ? 0.4 : 1), 7, '#191519');
+  limb(m, KIND.bill, bill, (k) => mix(0.0039, 0.0009, Math.pow(k, 0.7)) * (k > 0.99 ? 0.4 : 1), rich ? 14 : 7, '#191519');
+  if (rich) {
+    layFeathers(m, KIND.plume, skin, BODY.length - 1, EYE, rooted);
+    layDown(m, KIND.down, (side) => new Vector3(side * 0.0125, -0.0355, -0.032), rooted);
+    // The tongue: it waits inside the bill, and flicks out as far as the shader says.
+    limb(m, KIND.tongue, Array.from({ length: 6 }, (_, i) => new Vector3(0, -0.0068, 0.2325 + 0.00002 * i)), () => 0.00042, 4, '#d9c9c4');
+  }
 
   for (const side of [1, -1]) {
     // Each eye sits in the side of the head, a little forward.
-    const [rings, round] = [6, 10];
+    const [rings, round] = rich ? [14, 24] : [6, 10];
     const out = new Vector3(side * 0.93, 0.1, 0.34).normalize();
     const u = new Vector3(0, 1, 0).cross(out).normalize();
     const v = new Vector3().crossVectors(out, u);
@@ -348,44 +383,46 @@ function bodyShape() {
   }
 
   // The tail: four feathers a side, bronze green in the middle and rust outside, and the two long black ones that cross.
+  const across = rich ? [-1, -0.6, -0.12, 0, 0.12, 0.6, 1] : [-1, 0, 1];
   const quill = (kind: number, side: number, rank: number, long: number, wide: number, rowsOf: number, paint: string, tipPaint: string, bow: (t: number) => number, lift: number) => {
     for (let i = 0; i <= rowsOf; i++) {
       // Rows lie closer together towards the tip, which is round.
       const t = kind === KIND.streamer ? i / rowsOf : 1 - Math.pow(1 - i / rowsOf, 1.9);
       const w = kind === KIND.streamer ? wide * Math.min(1, 0.5 + t * 3) * (1 - 0.62 * smooth(0.3, 1, t)) * Math.sqrt(Math.max(0, 1 - Math.pow(t, 12))) + 0.0002 : wide * Math.min(1, 0.45 + t * 1.3) * Math.sqrt(Math.max(0, 1 - Math.pow(t, 5))) + 0.0003;
       const paintHere = t > 0.55 ? tipPaint : paint;
-      for (const a of [-1, 0, 1]) {
+      for (const a of across) {
         const k = m.corner(
           [side * (0.0022 + rank * 0.0022) + bow(t) + a * w, RUMP[1] + lift - Math.abs(a) * w * 0.22, RUMP[2] - 0.004 - t * long],
           [a * 0.35, 0.94, 0],
           paintHere,
           [kind, t, side * rank, a],
         );
-        if (i && a > -1) m.face(k - 4, k - 3, k, k - 1);
+        if (i && a > -1) m.face(k - across.length - 1, k - across.length, k, k - 1);
       }
     }
   };
+  const rows_ = rich ? 16 : 7;
   for (const side of [1, -1]) {
-    quill(KIND.tail, side, 0.1, 0.097, 0.0102, 7, '#5c5a28', '#43502c', () => 0, 0.0016 + side * 0.0003);
-    quill(KIND.tail, side, 0.45, 0.103, 0.0104, 7, '#5f2f22', '#35202c', (t) => side * 0.002 * t, 0.0004);
-    quill(KIND.tail, side, 0.75, 0.102, 0.0102, 7, '#8a4626', '#6b3424', (t) => side * 0.003 * t, -0.0006);
-    quill(KIND.tail, side, 1, 0.096, 0.0096, 7, '#a35a30', '#8a4a2a', (t) => side * 0.004 * t, -0.0016);
-    quill(KIND.streamer, side, 0.16, 0.285, 0.0042, 20, '#2c2031', '#1d1622', (t) => side * Math.sin((Math.PI * t) / 0.64) * (0.01 + 0.03 * t), 0.0008 + side * 0.0008);
+    quill(KIND.tail, side, 0.1, 0.097, 0.0102, rows_, '#5c5a28', '#43502c', () => 0, 0.0016 + side * 0.0003);
+    quill(KIND.tail, side, 0.45, 0.103, 0.0104, rows_, '#5f2f22', '#35202c', (t) => side * 0.002 * t, 0.0004);
+    quill(KIND.tail, side, 0.75, 0.102, 0.0102, rows_, '#8a4626', '#6b3424', (t) => side * 0.003 * t, -0.0006);
+    quill(KIND.tail, side, 1, 0.096, 0.0096, rows_, '#a35a30', '#8a4a2a', (t) => side * 0.004 * t, -0.0016);
+    quill(KIND.streamer, side, 0.16, 0.285, 0.0042, rich ? 56 : 20, '#2c2031', '#1d1622', (t) => side * Math.sin((Math.PI * t) / 0.64) * (0.01 + 0.03 * t), 0.0008 + side * 0.0008);
   }
 
   // The feet: tiny, tucked up in the white down of the belly until there's a twig to hold.
   for (const side of [1, -1]) {
     const hip = new Vector3(side * 0.0125, -0.0335, -0.03);
     const foot = (points: Vector3[], thick: number, tucked: number) =>
-      limb(m, KIND.foot, points.map((g) => new Vector3(hip.x + (g.x - side * 0.013) * tucked, hip.y + 0.007 + (g.y + PERCH) * tucked * 0.2, hip.z + g.z * tucked - 0.004)), (k) => thick * 0.42 * (1 - 0.5 * k), 5, '#a87868', (corner, ring, out) => {
+      limb(m, KIND.foot, points.map((g) => new Vector3(hip.x + (g.x - side * 0.013) * tucked, hip.y + 0.007 + (g.y + PERCH) * tucked * 0.2, hip.z + g.z * tucked - 0.004)), (k) => thick * 0.42 * (1 - 0.5 * k), rich ? 8 : 5, '#54494a', (corner, ring, out) => {
         const g = points[ring];
         seat[corner * 3] = g.x + out.x * 2.1;
         seat[corner * 3 + 1] = g.y + out.y * 2.1;
         seat[corner * 3 + 2] = g.z + out.z * 2.1;
       });
     const round = (from: number, to: number, aside: number) =>
-      Array.from({ length: 5 }, (_, i) => {
-        const k = i / 4;
+      Array.from({ length: rich ? 9 : 5 }, (_, i) => {
+        const k = i / (rich ? 8 : 4);
         const a = mix(from, to, k);
         return new Vector3(side * 0.013 + aside * k, -PERCH + Math.cos(a) * (TWIG + 0.0022), Math.sin(a) * (TWIG + 0.0022));
       });
@@ -405,14 +442,16 @@ vec3 turned(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.
 `;
 const vec3 = (v: readonly number[]) => `vec3(${v.map((k) => k.toFixed(5)).join(', ')})`;
 
+/** How far his feathers stand off him in the cold of the night. */
+const FLUFF = '0.0115';
 const bodyLook = {
   declare: /* glsl */ `
 varying vec4 vKind;
-varying vec3 vBind;
+varying vec3 vBind, vRoot;
 uniform vec4 uHead, uTail;
 uniform vec3 uTrail;
 uniform mat4 uPerch;
-uniform float uRest, uBreath, uFlash;
+uniform float uRest, uBreath, uFlash, uBlink;
 ${TURNED}
 /** Small feathers that overlap like tiles, the front ones on top. x across, y towards the tail. Gives back where in its feather a point is, how far from the edge, and a number of the feather's own. */
 vec4 tiles(vec2 q) {
@@ -435,24 +474,33 @@ vec3 shift(vec3 edge, vec3 middle, vec3 full, float f) {
   return mix(mix(edge, middle, smoothstep(0.1, 0.62, f)), full, smoothstep(0.62, 1.0, f));
 }
 `,
-  attributes: 'attribute vec4 a; attribute vec3 seat;',
+  attributes: 'attribute vec4 a; attribute vec3 seat; uniform vec3 uReach; uniform float uTongue;',
   bend: /* glsl */ `
   vKind = a;
   vBind = p;
-  if (a.x < 2.5) {
+  vRoot = seat;
+  // Small feathers and down go wherever the skin under them goes.
+  float kind = a.x > 5.5 ? (a.x > 7.5 ? 1.0 : 0.0) : a.x;
+  if (a.x > 5.5 && a.x < 6.5) {
+    // Their tips stand up when he's cold, and those of the throat when he's excited.
+    float stands = uRest * smoothstep(0.13, 0.07, seat.z) * 0.0022 + uFlash * 0.0022 * smoothstep(0.05, 0.08, seat.z);
+    p += n * a.y * stands * (0.6 + 0.8 * a.z);
+  }
+  if (a.x > 7.5) p += vec3(0.0, -0.13 * a.y, 1.0) * 0.046 * a.y * uTongue;
+  if (kind < 2.5) {
     // Cold, he fluffs himself up into a ball.
-    float round_ = a.x < 0.5 ? smoothstep(0.124, 0.062, p.z) * smoothstep(-0.11, -0.05, p.z) : 0.0;
-    p += n * round_ * (uRest * (0.0075 + 0.0025 * sin(p.z * 210.0 + p.x * 140.0) * 0.5) + uBreath * 0.0016 * smoothstep(0.1, 0.02, p.z));
+    float round_ = kind < 0.5 ? smoothstep(0.124, 0.062, p.z) * smoothstep(-0.11, -0.05, p.z) : 0.0;
+    p += n * round_ * (uRest * (${FLUFF} + 0.0025 * sin(p.z * 210.0 + p.x * 140.0) * 0.5) + uBreath * 0.0016 * smoothstep(0.1, 0.02, p.z));
     float w = smoothstep(0.036, 0.108, p.z);
     vec4 q = normalize(mix(vec4(0.0, 0.0, 0.0, 1.0), uHead, w));
     vec3 pivot = ${vec3(NECK)};
     p = pivot + turned(q, p - pivot);
     n = turned(q, n);
-    p += vec3(0.0, -0.006, -0.02) * uRest * w;
+    p += vec3(0.0, -0.007, -0.026) * uRest * w + uReach * w;
     // The rump goes with the tail.
-    float back = smoothstep(-0.045, -0.115, p.z) * step(a.x, 0.5);
+    float back = smoothstep(-0.045, -0.115, p.z) * step(kind, 0.5);
     p.y += -back * (p.z - ${RUMP[2].toFixed(4)} - 0.02) * uTail.y * 0.9;
-  } else if (a.x < 4.5) {
+  } else if (kind < 4.5) {
     vec3 pivot = ${vec3(RUMP)};
     vec3 d = p - pivot;
     float open = a.z * (0.05 + uTail.x * (a.x > 3.5 ? 0.45 : 0.95));
@@ -481,10 +529,16 @@ vec3 shift(vec3 edge, vec3 middle, vec3 full, float f) {
   float pixel = length(fwidth(vBind));
   float against = max(0.0, dot(-v, uSun));
   vec3 b = vBind;
-  if (vKind.x < 0.5) {
-    float around = atan(b.x, -b.y);
-    vec4 tile = tiles(vec2(around * 9.708, -b.z * 190.0 - max(b.z - 0.055, 0.0) * 90.0));
+  bool plume = vKind.x > 5.5 && vKind.x < 6.5;
+  if (vKind.x < 0.5 || plume) {
     float fine = 1.0 - smoothstep(0.0009, 0.0034, pixel);
+    vec4 tile = tiles(vec2(atan(b.x, -b.y) * 9.708, -b.z * 190.0 - max(b.z - 0.055, 0.0) * 90.0));
+    // A feather has one place on him, so it has one colour, and it's the edges of feathers that the colours meet along.
+    if (plume) {
+      b = mix(vRoot, b, 0.3);
+      tile = vec4(vKind.w * 0.5, vKind.y, (1.0 - vKind.y) * 1.6, vKind.z);
+    }
+    float around = atan(b.x, -b.y);
     // Every feather lies at a slightly different angle, so each catches the light at its own moment.
     vec3 wob = vec3(tile.w - 0.5, fract(tile.w * 7.3) - 0.5, fract(tile.w * 13.7) - 0.5);
     vec3 nf = normalize(n + wob * mix(0.2, 0.42, smoothstep(0.05, 0.075, b.z)) * fine + (noise3(b * 85.0) - 0.5) * 0.4 * vec3(0.4, 1.0, 0.7));
@@ -496,7 +550,7 @@ vec3 shift(vec3 edge, vec3 middle, vec3 full, float f) {
 
     // Crimson, purple on the back and gold low on the breast.
     vec3 breast = shift(vec3(0.31, 0.03, 0.24), vec3(0.66, 0.045, 0.15), vec3(0.92, 0.17, 0.13), f * 0.97);
-    vec3 back = shift(vec3(0.24, 0.04, 0.27), vec3(0.38, 0.03, 0.14), vec3(0.68, 0.09, 0.12), f * 0.95);
+    vec3 back = shift(vec3(0.24, 0.035, 0.22), vec3(0.42, 0.03, 0.11), vec3(0.76, 0.095, 0.085), f * 0.95);
     vec3 c = mix(back, breast, under);
     // The rump burns orange, and greens towards the tail.
     vec3 flame = shift(vec3(0.36, 0.08, 0.08), vec3(0.74, 0.25, 0.08), vec3(0.88, 0.43, 0.14), f);
@@ -507,10 +561,12 @@ vec3 shift(vec3 edge, vec3 middle, vec3 full, float f) {
     float down = length((vec3(abs(b.x), b.yz) - vec3(0.0125, -0.0345, -0.035)) * vec3(0.95, 0.5, 0.66));
     float wisp = (noise(vec2(around * 26.0, b.z * 90.0)) - 0.5) * 0.0042;
     c = mix(c, vec3(0.86, 0.8, 0.74), smoothstep(0.0096, 0.0035, down + wisp) * 0.92);
+    // The crimson darkens to wine before it meets the black, so the two run into each other.
+    c *= mix(vec3(1.0), vec3(0.5, 0.42, 0.62), smoothstep(-0.02, 0.0, b.z - mix(0.047, 0.07, smoothstep(-0.03, 0.022, b.y)) + ragged * 1.6) * (1.0 - 0.45 * under));
 
     // A velvet black hood that runs down round the throat.
     float rim = mix(0.047, 0.07, smoothstep(-0.03, 0.022, b.y));
-    vec3 velvet = mix(vec3(0.085, 0.064, 0.09), vec3(0.23, 0.15, 0.24), sky * 0.5 + pow(1.0 - f, 2.0) * 0.45);
+    vec3 velvet = mix(vec3(0.062, 0.05, 0.07), vec3(0.17, 0.115, 0.19), sky * 0.5 + pow(1.0 - f, 2.0) * 0.4);
     velvet *= 1.0 + fine * ((tile.w - 0.5) * 0.5 - 0.3 * smoothstep(0.3, 0.0, tile.z));
     float hood = smoothstep(-0.0025, 0.0035, b.z - rim + ragged);
     c = mix(c, velvet, hood);
@@ -536,6 +592,18 @@ vec3 shift(vec3 edge, vec3 middle, vec3 full, float f) {
     // A narrow ring of bare skin, so the eye can be found in the black.
     float lid = length((vec3(abs(b.x), b.yz) - vec3(${EYE.x.toFixed(4)}, ${EYE.y.toFixed(4)}, ${EYE.z.toFixed(4)})) * vec3(0.5, 1.0, 1.0));
     c = mix(c, vec3(0.27, 0.2, 0.2), smoothstep(0.0082, 0.0068, lid) * (0.6 - 0.45 * uRest));
+    if (plume) {
+      // Grey and soft where the next row covers it, full of colour at its tip, with a shaft, barbs, and a thin dark rim.
+      float shows = smoothstep(0.42, 0.66, vKind.y);
+      float barbs = 0.5 + 0.5 * sin((vKind.y * 2.6 + abs(vKind.w)) * 30.0);
+      float close = 1.0 - smoothstep(0.0003, 0.0011, pixel);
+      c *= mix(0.6, 1.0, shows) * (1.0 + close * (0.2 * barbs - 0.1));
+      // Stiff scales on the throat, and soft feathers everywhere else.
+      float stiff = mix(0.45, 1.0, throat);
+      c *= 1.0 - 0.34 * stiff * close * smoothstep(0.16, 0.04, abs(vKind.w)) * (1.0 - smoothstep(0.8, 0.95, vKind.y));
+      c *= 1.0 - 0.34 * stiff * fine * max(smoothstep(0.95, 1.0, vKind.y), smoothstep(0.88, 1.0, abs(vKind.w)) * 0.7);
+      c += c * fine * 0.5 * smoothstep(0.72, 0.9, vKind.y) * smoothstep(0.98, 0.92, vKind.y) * f;
+    }
     base = c;
     shade = mix(0.74, 1.0, smoothstep(-0.06, 0.02, b.y)) * (1.0 - 0.16 * smoothstep(0.008, 0.0, abs(b.z - 0.062)) * under);
     n = normalize(mix(n, nf, 0.35));
@@ -545,6 +613,9 @@ vec3 shift(vec3 edge, vec3 middle, vec3 full, float f) {
   } else if (vKind.x < 1.5) {
     // Horn: a pale line of sky along the top, and the seam where the bill opens.
     base = mix(vec3(0.085, 0.07, 0.085), vec3(0.42, 0.4, 0.43), smoothstep(0.35, 0.95, reflect(-v, n).y) * 0.6);
+    float half_ = mix(0.0039, 0.0009, pow(clamp((b.z - 0.147) / 0.086, 0.0, 1.0), 0.7));
+    float k = (b.z - 0.147) / 0.086;
+    base *= 1.0 - 0.75 * smoothstep(0.26, 0.1, abs(b.y - (0.0022 - 0.009 * k * k) + half_ * 0.18) / half_) * (1.0 - smoothstep(0.0006, 0.002, pixel));
   } else if (vKind.x < 2.5) {
     vec3 r = reflect(-v, n);
     base = mix(vec3(0.05, 0.03, 0.025), vec3(0.3, 0.17, 0.1), pow(facing, 2.0) * 0.45);
@@ -553,14 +624,24 @@ vec3 shift(vec3 edge, vec3 middle, vec3 full, float f) {
     base += vec3(2.3, 2.2, 2.0) * smoothstep(0.965, 0.99, dot(n, window));
     // Asleep, the lids close to a line.
     vec2 e = (b.zy - vec2(${EYE.z.toFixed(4)}, ${EYE.y.toFixed(4)})) / ${EYE.r.toFixed(4)};
-    float shut = smoothstep(0.5, 0.95, uRest);
+    float shut = max(smoothstep(0.5, 0.95, uRest), uBlink);
     float lid = smoothstep(0.0, 0.14, abs(e.y + 0.5 - 0.35 * e.x * e.x) - mix(2.0, 0.03, shut));
     base = mix(base, vec3(0.15, 0.115, 0.14) * (0.9 + 0.5 * n.y), lid);
+  } else if (vKind.x > 7.5) {
+    base = vec3(0.86, 0.76, 0.72);
+  } else if (vKind.x > 6.5) {
+    base = mix(vec3(0.42, 0.36, 0.35), vec3(0.8, 0.77, 0.73), smoothstep(0.1, 0.8, vKind.y)) * (0.85 + 0.2 * vKind.z) * (1.0 - 0.35 * uNight);
   } else if (vKind.x < 4.5) {
     float across = abs(vKind.w);
     float sheen = pow(max(0.0, dot(n, normalize(v + vec3(0.0, 0.8, 0.0)))), 6.0);
     base = vColor * (0.86 + 0.28 * smoothstep(1.0, 0.1, across));
     base = mix(base, base * 0.55, smoothstep(0.14, 0.05, across));
+    // Barbs, a thin pale rim, and a shade where the next feather lies on it.
+    float close = 1.0 - smoothstep(0.0004, 0.0016, pixel);
+    base *= 1.0 + close * 0.1 * sin((vKind.y * (vKind.x > 3.5 ? 42.0 : 15.0) - across * 1.3) * 26.0);
+    base *= mix(0.55, 1.0, smoothstep(0.0, 0.45, vKind.y + (vKind.x > 3.5 ? 0.3 : 0.0)));
+    base *= 1.0 - 0.35 * smoothstep(0.72, 1.0, across) * close;
+    base = mix(base, base * 1.7, smoothstep(0.93, 0.99, vKind.y) * (1.0 - smoothstep(3.4, 3.6, vKind.x)));
     base += (vKind.x > 3.5 ? vec3(0.2, 0.12, 0.26) : vec3(0.3, 0.22, 0.12)) * sheen * 0.7;
     through = vColor * (vKind.x > 3.5 ? 1.0 : 0.85);
     leafy = vKind.x > 3.5 ? 0.3 : 0.8;
@@ -587,7 +668,7 @@ interface Quill {
 }
 
 /** Ten primaries, six secondaries, and the small feathers that cover their roots. The wing lies flat, out along +x with its front edge to +z. */
-function quills() {
+function quills(rich: boolean) {
   const all: Quill[] = [];
   const tips: readonly (readonly [number, number])[] = [
     [0.1, -0.071], [0.118, -0.0735], [0.137, -0.0745], [0.157, -0.0735], [0.178, -0.0705], [0.199, -0.065], [0.219, -0.0565], [0.237, -0.0455], [0.251, -0.032], [0.259, -0.0165],
@@ -608,29 +689,42 @@ function quills() {
     const root = [mix(0.004, 0.084, k), mix(-0.004, 0.0035, k)] as const;
     all.push({ root, ...aim(root, [mix(0.012, 0.142, k), mix(-0.033, -0.0065, Math.pow(k, 1.6))]), shut: mix(-0.5, 0.0, k), wide: mix(0.0108, 0.0066, k), bow: 0.002, lift: 0.0028 - 0.0002 * i, rows: 3, paint: '#541a30', tip: '#402834', covert: true });
   }
+  // Two more rows of small feathers over the arm, in the wine red of his shoulders.
+  if (rich)
+    for (const [count, long, lift, from, to] of [[13, 0.0235, 0.0042, 0.002, 0.079], [17, 0.0125, 0.0052, 0.001, 0.088]] as const)
+      for (let i = 0; i < count; i++) {
+        const k = i / (count - 1);
+        const root = [mix(from, to, k), mix(0.0015, 0.006, k)] as const;
+        all.push({ root, open: mix(-1.35, -0.42, Math.pow(k, 1.3)), long: long * mix(1, 0.75, k), shut: mix(-0.45, -0.02, k), wide: long * mix(0.3, 0.22, k), bow: 0.001, lift: lift - 0.0001 * i, rows: 3, paint: '#6a1a31', tip: k < 0.55 ? '#7d2036' : '#4a2634', covert: true });
+      }
   return all;
 }
 
 /** Ghosts of one wing, for both sides: each corner knows its feather and which ghost it belongs to. */
-const GHOSTS = 3;
-function wingShape() {
+const GHOSTS = { plain: 3, rich: 6 } as const;
+function wingShape(quality: Quality) {
   const m = createMould();
   const own: number[] = [];
-  const feathers = quills();
-  for (let ghost = 0; ghost < GHOSTS; ghost++)
+  const rich = quality === 'rich';
+  const feathers = quills(rich);
+  const across = rich ? [-1, -0.5, 0, 0.5, 1] : [-1, 0, 1];
+  for (let ghost = 0; ghost < GHOSTS[quality]; ghost++)
     for (const side of [1, -1])
       for (const f of feathers) {
         if (ghost && f.covert) continue;
-        const rows = ghost ? Math.max(2, f.rows - 2) : f.rows;
+        const rows = rich ? f.rows * (ghost ? 2 : 3) : ghost ? Math.max(2, f.rows - 2) : f.rows;
         for (let i = 0; i <= rows; i++) {
           const t = 1 - Math.pow(1 - i / rows, 1.6);
           const w = f.wide * Math.min(1, 0.42 + t * 2.2) * Math.sqrt(Math.max(0, 1 - Math.pow(t, f.covert ? 4 : 5))) + 0.0004;
-          for (const a of [-1, 0, 1]) {
-            const k = m.corner([t * f.long, f.lift - Math.abs(a) * 0.0012 - 0.02 * t * t * f.long, a * w + f.bow * 4 * t * (1 - t)], [-0.04 * t, 1, a * 0.3], t > 0.5 ? f.tip : f.paint, [f.root[0], f.root[1], f.open, f.shut]);
+          for (const a of across) {
+            // The vane in front of the shaft is the narrow one.
+            const z = (rich && a > 0 ? a * 0.72 : a) * w + f.bow * 4 * t * (1 - t);
+            const k = m.corner([t * f.long, f.lift - Math.abs(a) * 0.0012 - 0.02 * t * t * f.long, z], [-0.04 * t, 1, a * 0.3], t > 0.5 ? f.tip : f.paint, [f.root[0], f.root[1], f.open, f.shut]);
             own.push(side, ghost, t, a + (f.covert ? 10 : 0));
             if (i && a > -1) {
-              if (side > 0) m.face(k - 4, k - 1, k, k - 3);
-              else m.face(k - 4, k - 3, k, k - 1);
+              const before = k - across.length;
+              if (side > 0) m.face(before - 1, k - 1, k, before);
+              else m.face(before - 1, before, k, k - 1);
             }
           }
         }
@@ -664,6 +758,8 @@ const STROKE = /* glsl */ `
 uniform vec4 uWing; // beat, how far folded, how solid, how wide the stroke
 uniform float uSweep;
 const float HALF = 1.02;
+/** Where in its swing a wing is. It rushes through the middle and lingers where it turns, which is where an eye catches single feathers. */
+float swung(float beat) { float at = beat * 6.28318; return at + 0.36 * sin(at * 2.0); }
 /** The wing's own directions: out along it, its front edge and its upper side. */
 void stroke(float ahead, float lift, float twist, float fold, float side, out vec3 d, out vec3 l, out vec3 u) {
   d = vec3(cos(lift) * cos(ahead), sin(lift), cos(lift) * sin(ahead));
@@ -691,6 +787,7 @@ vec3 wingLight(vec3 base, vec3 n, vec3 v, float soft) {
 
 const wingMaterial = (air: Air, uniforms: Record<string, { value: unknown }>) =>
   new ShaderMaterial({
+    defines: air.quality === 'rich' ? { RICH: 1 } : {},
     uniforms: { ...air.uniforms, ...uniforms },
     side: DoubleSide,
     transparent: true,
@@ -703,7 +800,11 @@ varying float vMist, vAlpha;
 void main() {
   float fold = uWing.y, solid = uWing.z;
   // The ghosts fill the gap between this frame and the last.
-  float phase = (uWing.x - b.y * 0.042 * (1.0 - solid)) * 6.28318;
+  #ifdef RICH
+    float phase = swung(uWing.x - b.y * 0.021 * (1.0 - solid));
+  #else
+    float phase = swung(uWing.x - b.y * 0.042 * (1.0 - solid));
+  #endif
   float ahead = -0.12 + HALF * uWing.w * sin(phase);
   float lift = mix(0.14, -0.5, uSweep) + 0.1 * sin(phase * 2.0) * (1.0 - solid);
   float twist = mix(1.57 - 0.98 * cos(phase), 0.25, solid);
@@ -721,7 +822,7 @@ void main() {
   vec3 joint = ${vec3(SHOULDER)};
   joint = mix(joint, vec3(0.0355, 0.0185, 0.052), fold);
   joint.x *= b.x;
-  vec3 p = joint + d * q.x + l * q.y + u * (position.y * mix(1.0, 1.25, fold) + wrapped - whip * 0.5);
+  vec3 p = joint + d * q.x + l * q.y + u * (position.y * mix(1.0, 1.25, fold) + wrapped - whip * 0.5 + 0.0042 * fold);
   vec3 n = u + l * normal.z * 0.5 + u * 0.0 - d * 0.1;
   vec4 w = modelMatrix * vec4(p, 1.0);
   vColor = color;
@@ -730,7 +831,12 @@ void main() {
   vNormalW = mat3(modelMatrix) * n;
   vMist = mistFor(modelMatrix[3].xyz, w.xyz);
   float rush = abs(cos(phase));
-  float seen = (b.y < 0.5 ? 0.38 : b.y < 1.5 ? 0.21 : 0.13) * (1.0 - 0.4 * rush);
+  #ifdef RICH
+    // Together they're nearly solid where the wing stops to turn, and a breath of colour where it rushes.
+    float seen = mix(b.y < 0.5 ? 0.6 : 0.34, 0.15, smoothstep(0.1, 0.75, rush)) * (1.0 - b.y * 0.1);
+  #else
+    float seen = (b.y < 0.5 ? 0.38 : b.y < 1.5 ? 0.21 : 0.13) * (1.0 - 0.4 * rush);
+  #endif
   vAlpha = mix(seen, b.y < 0.5 ? 1.0 : 0.0, solid);
   gl_Position = projectionMatrix * viewMatrix * w;
 }`,
@@ -751,6 +857,13 @@ void main() {
   vec3 base = vColor;
   // Rust under the wing, near the body.
   if (!above) base = mix(base, vec3(0.44, 0.24, 0.15), covert * 0.8);
+  float pixel = fwidth(vQuill.x) * 0.2 + fwidth(vQuill.y) * 0.01;
+  #ifdef RICH
+    // Barbs that run out from the shaft towards the tip.
+    float barbs = sin((vQuill.x * 5.0 - abs(across) * 0.55) * 60.0);
+    base *= 1.0 + 0.13 * barbs * (1.0 - smoothstep(0.002, 0.009, pixel));
+    base *= 1.0 - 0.3 * smoothstep(0.86, 1.0, abs(across)) * smoothstep(0.35, 0.0, uWing.y);
+  #endif
   // A dark shaft, a pale back edge, and a bloom of violet.
   base *= 1.0 - 0.42 * smoothstep(0.16, 0.03, abs(across)) * (1.0 - covert);
   base = mix(base, base * 1.7 + 0.03, smoothstep(0.55, 1.0, -across) * 0.55 * (1.0 - covert));
@@ -804,7 +917,9 @@ void main() {
   float chord = smoothstep(0.02, 0.3, r) * (1.0 - smoothstep(0.55, 1.0, r) * 0.75);
   float share = chord * 0.1 / (r + 0.16);
   float dwell = 0.8 / sqrt(1.16 - min(1.0, swing * swing)) * (1.0 - smoothstep(0.93, 1.16, swing));
-  float streak = 0.72 + 0.56 * noise(vec2(r * 23.0, vFan.x * 0.9));
+  // Feathers leave faint blades in it, clearest where they slow down.
+  float blades = noise(vec2(vFan.x * 21.0 + r * 3.0, r * 2.2)) * 0.6 + noise(vec2(vFan.x * 9.0 - r * 2.0, 7.0)) * 0.4;
+  float streak = mix(1.0, 0.45 + 1.1 * blades, 0.25 + 0.6 * smoothstep(0.4, 1.0, swing));
   float alpha = share * dwell * streak * (1.0 - smoothstep(0.84, 1.0, r)) * 1.35;
   alpha = min(alpha, 0.6) * (1.0 - uWing.z);
   if (alpha < 0.004) discard;
@@ -835,14 +950,19 @@ export function createHummingbird(air: Air): Part & { set(state: Flying): void; 
     uRest: { value: 0 },
     uBreath: { value: 0 },
     uFlash: { value: 0 },
+    uBlink: { value: 0 },
+    uTongue: { value: 0 },
+    /** How far his head stays behind while the body sways under it, in his own directions. */
+    uReach: { value: new Vector3() },
   };
+  const rich = air.quality === 'rich';
   const wingUniforms = { uWing: { value: new Vector4(0, 0, 0, 1) }, uSweep: { value: 0 } };
 
   const parts = [
-    new Mesh(bodyShape(), createPaint(air, { ...bodyLook, uniforms: bodyUniforms })),
+    new Mesh(bodyShape(rich), createPaint(air, { ...bodyLook, uniforms: bodyUniforms })),
     // The blur is made first, so that it's drawn first and the glimpse of a real wing lies over it.
     new Mesh(fanShape(), fanMaterial(air, wingUniforms)),
-    new Mesh(wingShape(), wingMaterial(air, wingUniforms)),
+    new Mesh(wingShape(air.quality), wingMaterial(air, wingUniforms)),
   ];
   const bird = new Group();
   bird.add(...parts);
@@ -854,18 +974,34 @@ export function createHummingbird(air: Air): Part & { set(state: Flying): void; 
   const back = new Quaternion();
   const about = new Matrix4().makeRotationY(Math.PI);
 
-  const apply = () => {
+  const held = new Vector3();
+  const headAt = new Vector3();
+  let holding = false;
+  const apply = (dt: number) => {
     group.position.copy(state.at);
     bird.position.copy(pose.offset);
     bird.quaternion.setFromEuler(angles.set(-pose.pitch.at, pose.yaw.at, pose.roll.at));
     bird.updateMatrix();
 
     head.setFromEuler(angles.set(-pose.headPitch.at, pose.yaw.at + pose.headYaw.at, pose.headRoll.at));
-    head.premultiply(back.copy(bird.quaternion).invert());
+    back.copy(bird.quaternion).invert();
+    head.premultiply(back);
     if (head.w < 0) head.set(-head.x, -head.y, -head.z, -head.w);
     bodyUniforms.uHead.value.set(head.x, head.y, head.z, head.w);
 
     const r = pose.asleep;
+    // His head hangs in the air as if it were nailed there, and his neck makes up for whatever the body does.
+    headAt.set(0, -0.004, 0.1).applyQuaternion(bird.quaternion).add(bird.position);
+    const reach = bodyUniforms.uReach.value;
+    if (!dt || !holding) held.copy(headAt);
+    else held.lerp(headAt, 1 - Math.exp(-dt * mix(2.6, 30, Math.max(r, clamp(pose.fast.at)))));
+    holding = true;
+    reach.copy(held).sub(headAt);
+    const strained = reach.length();
+    if (strained > 1e-5) reach.multiplyScalar((0.0095 * Math.tanh(strained / 0.0095)) / strained);
+    reach.applyQuaternion(back);
+    bodyUniforms.uBlink.value = clamp(pose.blink.at) * (1 - r);
+    bodyUniforms.uTongue.value = clamp(pose.tongue.at);
     bodyUniforms.uTail.value.set(pose.fan.at, pose.tailPitch.at, pose.tailYaw.at, 0);
     bodyUniforms.uTrail.value.set(pose.lagX.at, pose.lagY.at, 0);
     bodyUniforms.uRest.value = smooth(0.1, 1, r);
@@ -879,7 +1015,7 @@ export function createHummingbird(air: Air): Part & { set(state: Flying): void; 
     wingUniforms.uSweep.value = clamp(pose.fast.at);
   };
   flight.step(0, state);
-  apply();
+  apply(0);
 
   return {
     group,
@@ -892,7 +1028,7 @@ export function createHummingbird(air: Air): Part & { set(state: Flying): void; 
     chirp: flight.chirp,
     step({ dt }: Frame) {
       flight.step(dt, state);
-      apply();
+      apply(dt);
     },
     dispose() {
       for (const { geometry, material } of parts) {

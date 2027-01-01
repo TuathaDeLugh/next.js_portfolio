@@ -1,16 +1,20 @@
 import { BufferAttribute, type BufferGeometry, Color, Euler, Group, IcosahedronGeometry, Matrix4, Mesh, Quaternion, Sphere, Vector3 } from 'three';
 import { type Air, clamp, createMould, createPaint, createRandom, type Creature, type Frame, mix, type Random, smooth } from '../kit';
+import type { Quality } from '../quality';
+import { createNear, slim } from './slim';
 
 type V3 = readonly [number, number, number];
 const { abs, cos, exp, hypot, max, min, PI, sin, sqrt } = Math;
 
 /* ---------------------------------------------------------------- the branch */
 
-/** The branch runs along x through the origin: thick at +x, and thin at -x, where it ends in twigs. */
-const ENDS = [-2.75, 2.9] as const;
+/** The branch runs along x through the origin: thick at +x, where it grows out of a trunk, and thin at -x, where it ends in twigs. */
+const ENDS = [-2.75, 4.3] as const;
 const branchY = (x: number) => 0.065 * (sin(0.9 * x + 0.5) - sin(0.5)) + 0.03 * smooth(-1.3, -2.8, x);
 const branchZ = (x: number) => 0.05 * (sin(1.1 * x - 0.3) + sin(0.3));
-export const branchThick = (x: number) => mix(0.022, 0.108, smooth(ENDS[0], -1.1, x)) + 0.016 * smooth(0.6, 2.9, x);
+export const branchThick = (x: number) => mix(0.022, 0.108, smooth(ENDS[0], -1.1, x)) + 0.016 * smooth(0.6, 2.9, x) + 0.05 * smooth(3.3, ENDS[1], x) ** 2;
+/** The middle of the trunk it grows out of, as high as the branch. */
+export const STEM: V3 = [ENDS[1] + 0.05, branchY(ENDS[1]), branchZ(ENDS[1])];
 /** How far a point is from the middle of the branch, and from its bark. */
 export const fromBark = (p: Vector3) => hypot(p.y - branchY(p.x), p.z - branchZ(p.x)) - branchThick(p.x);
 
@@ -143,6 +147,8 @@ export function createSlothRig(seed: number) {
   const bones = Array.from({ length: BONES }, () => new Matrix4());
   const feet = LIMBS.map((limb, i) => ({ x: limb.x, from: limb.x, to: limb.x, start: -1, long: 1, lift: 0, at: REST[i].foot.clone() }));
   const gaze = { yaw: spring(GAZE[0]), pitch: spring(GAZE[1]), tilt: spring(GAZE[2]) };
+  /** How far it has turned after the pointer. It takes its time. */
+  const after = { yaw: spring(0), pitch: spring(0) };
   const idle = { from: [...GAZE], to: [...GAZE], start: 0, long: 1, next: 4 + random() * 3 };
   const turned = spring(0);
   const head = HEAD_AT.clone();
@@ -169,7 +175,8 @@ export function createSlothRig(seed: number) {
   /** Turns by q about a point, after moving by shift. */
   const about = (at: Vector3, by: Quaternion, into: Matrix4) => into.makeRotationFromQuaternion(by).setPosition(p.copy(at).applyQuaternion(by).negate().add(at));
 
-  function step(dt: number, eye: Vector3) {
+  /** `lure` is where the pointer is, near its head, and `pull` how much it cares, from 0 to 1. */
+  function step(dt: number, eye: Vector3, lure = eye, pull = 0) {
     const still = dt <= 0;
     if (asked) {
       asked = false;
@@ -237,6 +244,13 @@ export function createSlothRig(seed: number) {
     const yaw = clamp(Math.atan2(towards.x, towards.z), -2.4, 1.9);
     const pitch = clamp(Math.atan2(towards.y, hypot(towards.x, towards.z)), -0.8, 0.8);
     const goal = [mix(mix(idle.from[0], idle.to[0], k), yaw, look), mix(mix(idle.from[1], idle.to[1], k), pitch, look), mix(mix(idle.from[2], idle.to[2], k), 0.13, look)];
+    if (!still) {
+      towards.copy(lure).sub(head);
+      after.yaw.to(pull * (1 - look) * clamp(0.45 * (Math.atan2(towards.x, towards.z) - goal[0]), -0.45, 0.45), 1.5, dt);
+      after.pitch.to(pull * (1 - look) * clamp(0.45 * (Math.atan2(towards.y, hypot(towards.x, towards.z)) - goal[1]), -0.3, 0.3), 1.5, dt);
+      goal[0] += after.yaw.at;
+      goal[1] += after.pitch.at;
+    }
     [gaze.yaw, gaze.pitch, gaze.tilt].forEach((g, i) => (still ? g.set(goal[i]) : g.to(goal[i], 6, dt)));
     gazeOf(gaze.yaw.at, gaze.pitch.at, gaze.tilt.at, turn).multiply(UNGAZE);
     turn2.copy(NONE).slerp(turn, 0.3);
@@ -444,6 +458,8 @@ const LOCK = 1;
 const FACE = 2;
 const EYE = 3;
 const CLAW = 4;
+/** The short hair of its face, which is painted like the face under it. */
+const DOWN = 5;
 
 /** Slow changes of colour across the fur, -1 to 1. */
 const blotch = (p: Vector3, f: number) => (sin(p.x * f + 1.3 * sin(p.y * f * 0.7)) + sin(p.y * f * 1.1 + 2 + 1.1 * sin(p.z * f)) + sin(p.z * f * 0.9 + p.x * f * 0.6 + 4)) / 3;
@@ -528,17 +544,36 @@ function createHide(random: Random) {
     }
   };
 
+  /** One hair through four points. */
+  const hair = (points: readonly [Vector3, Vector3, Vector3, Vector3], n: Vector3, wide: number, paint: Color, open: number, holds: Holds) => {
+    const luck = random();
+    const run = new Vector3();
+    let before = -1;
+    for (let i = 0; i < 3; i++) {
+      run.subVectors(points[i + 1], points[max(0, i - 1)]).normalize();
+      const own = [i / 3, wide * [0.75, 1, 0.7][i], luck, min(1, open * [0.7, 1, 1.1][i])] as const;
+      const a = corner(points[i], n, paint, [own[0], -own[1], own[2], own[3]], holds, run, LOCK);
+      const b = corner(points[i], n, paint, own, holds, run, LOCK);
+      if (i) mould.face(before, before + 1, b, a);
+      before = a;
+    }
+    mould.face(before, before + 1, corner(points[3], n, paint, [1, 0, luck, min(1, open * 1.1)], holds, run, LOCK));
+  };
+
   return {
     corner,
     lock,
     fork,
+    hair,
     face: mould.face,
-    build() {
+    /** `small` keeps its numbers short, which a coat of many thousand hairs needs. */
+    build(small = false) {
       const geometry = mould.build();
       geometry.setAttribute('bone', new BufferAttribute(new Float32Array(bone), 4));
       geometry.setAttribute('hold', new BufferAttribute(new Float32Array(hold), 4));
       geometry.setAttribute('flow', new BufferAttribute(new Float32Array(flow), 4));
       geometry.boundingSphere = new Sphere(v3(0, -0.6, 0), 1.25);
+      if (small) slim(geometry, { normal: 'signed', color: 'unit', a: 'half', bone: 'whole', hold: 'shares', flow: 'half' });
       return geometry;
     },
   };
@@ -554,6 +589,7 @@ function scatter(points: readonly Vector3[], faces: readonly number[], count: nu
     sums.push((area += u.subVectors(b, a).cross(v.subVectors(c, a)).length() / 2));
   }
   const apart = (area / count) * 0.62;
+  const near = createNear(sqrt(apart));
   const out: Vector3[] = [];
   for (let tries = 0; tries < count * 14 && out.length < count; tries++) {
     const r = random() * area;
@@ -569,12 +605,14 @@ function scatter(points: readonly Vector3[], faces: readonly number[], count: nu
       .addScaledVector(points[faces[lo * 3]], 1 - k)
       .addScaledVector(points[faces[lo * 3 + 1]], k * (1 - w))
       .addScaledVector(points[faces[lo * 3 + 2]], k * w);
-    if (wanted(p) && out.every((o) => o.distanceToSquared(p) > apart)) out.push(p);
+    if (!wanted(p) || near.each(p.x, p.y, p.z, (o) => out[o].distanceToSquared(p) <= apart)) continue;
+    near.add(p.x, p.y, p.z, out.push(p) - 1);
   }
   return out;
 }
 
-export function sculptSloth(seed: number) {
+export function sculptSloth(seed: number, quality: Quality = 'plain') {
+  const rich = quality === 'rich';
   const random = createRandom(seed + 101);
   const hide = createHide(random);
   const n = new Vector3();
@@ -597,7 +635,7 @@ export function sculptSloth(seed: number) {
   };
 
   // One skin for the body and the limbs.
-  const skin = skinOf(body, [-0.95, -1.25, -0.5], [0.75, 0.25, 0.55], 0.056);
+  const skin = skinOf(body, [-0.95, -1.25, -0.5], [0.75, 0.25, 0.55], rich ? 0.026 : 0.056);
   const run = new Vector3();
   const corners = skin.points.map((p) => {
     slope(body, p, n);
@@ -609,20 +647,73 @@ export function sculptSloth(seed: number) {
   // Its coat: locks that lie close on the limbs, and longer, looser ones on the body.
   const trunkOf = (p: Vector3) => clamp(1 - max(0, min(FLESH[CHEST](p.x, p.y, p.z), FLESH[HIPS](p.x, p.y, p.z), FLESH[NECK](p.x, p.y, p.z))) / 0.05);
   const grip = LIMBS.map((limb, i) => v3(0, 0, 0).setFromMatrixPosition(REST[i].foot));
-  for (const p of scatter(skin.points, skin.faces, 1800, random, (q) => q.distanceTo(HEAD_AT) > 0.1 && (random() < 0.7 || trunkOf(q) < 0.5))) {
+  const q = new Vector3();
+  const clear = (q: Vector3) => q.distanceTo(HEAD_AT) > 0.1;
+  /** Hair from p: through where it bends, and to where it ends. `loose` is how much one differs from the next. */
+  const grow = (p: Vector3, loose: number) => {
     slope(body, p, n);
     runOf(p, n, run);
-    furColour(p, n, colour).multiplyScalar(random.between(0.86, 1.14));
+    let parting = 0;
+    if (rich)
+      // On the back of the hand it grows on towards the claws.
+      LIMBS.forEach((limb, i) => {
+        q.copy(p).applyMatrix4(REST[i].unfoot);
+        const k = smooth(-0.035, 0.015, q.y) * smooth(0.16, 0.1, abs(q.x)) * smooth(0.25, 0.2, q.length());
+        parting = max(parting, 4 * k * (1 - k));
+        if (k) run.lerp(q.set(0, 1, -0.35).transformDirection(REST[i].foot), k).addScaledVector(n, -run.dot(n)).normalize();
+      });
     const trunk = trunkOf(p);
     const foot = smooth(0.26, 0.12, min(...grip.map((g) => g.distanceTo(p))));
     const tail = smooth(0.44, 0.52, p.x) * trunk;
     const nape = 1 - 0.35 * smooth(-0.34, -0.44, p.x) * smooth(-0.3, 0.3, n.y);
     const long = nape * mix(mix(0.13, 0.17, trunk), 0.07, max(foot, tail)) * random.between(0.75, 1.25);
     const hang = smooth(-0.35, -0.95, n.y);
-    const way = run.clone().multiplyScalar(1 - 0.6 * hang).addScaledVector(n, mix(0.13, 0.2, trunk) + 0.35 * hang + 0.15 * random()).add(jitter(0.15)).normalize();
+    const way = run.clone().multiplyScalar(1 - 0.6 * hang).addScaledVector(n, mix(0.13, 0.2, trunk) + 0.35 * hang + 0.45 * parting + 0.15 * random()).add(jitter(0.15 * loose)).normalize();
     const mid = p.clone().addScaledVector(way, long * 0.5);
     way.multiplyScalar(0.9).addScaledVector(run, 0.5).addScaledVector(n, -0.14 * (1 - hang)).add(v3(0, -0.5 * smooth(0.3, -0.5, n.y), 0)).normalize();
     const tip = mid.clone().addScaledVector(way, long * 0.5);
+    return { mid, tip, trunk, foot, long };
+  };
+  /** Hair lies round the branch, never in it. */
+  const offBark = (q: Vector3) => {
+    const far = fromBark(q);
+    if (far > 0.006 || q.x < ENDS[0]) return q;
+    const [dy, dz] = [q.y - branchY(q.x), q.z - branchZ(q.x)];
+    const k = (branchThick(q.x) + 0.006) / max(1e-4, hypot(dy, dz));
+    return q.set(q.x, branchY(q.x) + dy * k, branchZ(q.x) + dz * k);
+  };
+  if (rich) {
+    // Long coarse hair that hangs together in strands: every hair leans towards the tip of the strand it belongs to.
+    const strands = scatter(skin.points, skin.faces, 1900, random, clear).map((root) => ({ root, ...grow(root, 1), tone: random.between(0.8, 1.18), pale: random() }));
+    const near = createNear(0.06);
+    strands.forEach(({ root }, i) => near.add(root.x, root.y, root.z, i));
+    const [from, bend, past] = [new Vector3(), new Vector3(), new Vector3()];
+    for (const p of scatter(skin.points, skin.faces, 27000, random, clear)) {
+      const own = grow(p, 1.25);
+      let best = -1;
+      let least = 9;
+      near.each(p.x, p.y, p.z, (i) => {
+        const d = strands[i].root.distanceToSquared(p);
+        if (d < least) [best, least] = [i, d];
+      });
+      furColour(p, n, colour).multiplyScalar(random.between(0.84, 1.16));
+      if (best >= 0) {
+        const s = strands[best];
+        own.mid.lerp(s.mid, 0.3);
+        own.tip.lerp(s.tip, 0.62);
+        colour.multiplyScalar(s.tone);
+        // Here and there a strand has been bleached by the sun.
+        if (s.pale > 0.8) colour.lerp(new Color(PALETTE.pale), 0.35);
+      }
+      from.copy(p).addScaledVector(n, -0.004);
+      // Two places on the curve that goes from the root through the bend to the tip.
+      bend.copy(from).lerp(own.mid, 0.66).lerp(own.tip, 0.1);
+      past.copy(own.mid).lerp(own.tip, 0.4).lerp(from, 0.06);
+      hide.hair([from.clone(), offBark(bend).clone(), offBark(past).clone(), offBark(own.tip).clone()], n.clone().add(jitter(0.2)).normalize(), mix(0.0023, 0.0017, own.foot) * random.between(0.75, 1.25), colour, openness(p, n), holdsOf(p));
+    }
+  } else for (const p of scatter(skin.points, skin.faces, 1800, random, (q) => clear(q) && (random() < 0.7 || trunkOf(q) < 0.5))) {
+    const { mid, tip, trunk, foot } = grow(p, 1);
+    furColour(p, n, colour).multiplyScalar(random.between(0.86, 1.14));
     const wide = mix(mix(0.0085, 0.012, trunk), 0.006, foot) * random.between(0.75, 1.2);
     (random() < 0.72 ? hide.lock : hide.fork)(p.clone().addScaledVector(n, -0.008), mid, tip, n.clone().add(jitter(0.22)).normalize(), wide, colour, openness(p, n), holdsOf(p));
   }
@@ -631,7 +722,7 @@ export function sculptSloth(seed: number) {
   const onHead: Holds = [{ bone: HEAD, share: 1 }];
   const inFace = unhead.clone().invert();
   const turned = (v: Vector3) => v.clone().transformDirection(inFace);
-  const ball = new IcosahedronGeometry(1, 5).getAttribute('position');
+  const ball = new IcosahedronGeometry(1, rich ? 13 : 5).getAttribute('position');
   const seen = new Map<string, number>();
   const headPoints: Vector3[] = [];
   const headFaces: number[] = [];
@@ -661,8 +752,24 @@ export function sculptSloth(seed: number) {
   });
   for (let f = 0; f < headFaces.length; f += 3) hide.face(headCorners[headFaces[f]], headCorners[headFaces[f + 1]], headCorners[headFaces[f + 2]]);
 
+  if (rich)
+    // Short hair all over the face, which grows outwards from the nose. None on the nose, and none over the eyes.
+    for (const p of scatter(headPoints, headFaces, 9000, random, (q) => q.z > -0.01 && hypot(q.x / 0.0225, (q.y + 0.0165) / 0.0145) > 1.02 + (q.z < 0.1 ? 1 : 0) * -9 && hypot((abs(q.x) - EYE_AT[0]) / 0.0145, (q.y - EYE_AT[1]) / 0.0125) > 1)) {
+      slope(skull, p, n, 0.0015);
+      const way = v3(p.x, p.y + 0.02, -0.02 - max(0, 0.11 - p.z) * 0.4);
+      way.addScaledVector(n, -way.dot(n)).normalize().addScaledVector(n, 0.3 + 0.25 * random()).add(jitter(0.16)).normalize();
+      const long = mix(0.0055, 0.014, smooth(0.1, 0.03, p.z)) * random.between(0.7, 1.3);
+      const over = v3(0, 0, 0).crossVectors(way, n).normalize().multiplyScalar(random.between(0.0007, 0.0012));
+      const tip = p.clone().addScaledVector(way, long);
+      hood(p).multiplyScalar(random.between(0.88, 1.12));
+      const luck = random();
+      const corner = (q: Vector3, t: number) => hide.corner(q.applyMatrix4(inFace), turned(n), colour, [t, 0, luck, 1], onHead, p, DOWN);
+      const [a, b] = [corner(p.clone().sub(over), 0), corner(p.clone().add(over), 0)];
+      hide.face(a, b, corner(tip, 1));
+    }
+
   // The hood of longer hair that starts behind its face and falls back from the forehead.
-  for (const p of scatter(headPoints, headFaces, 440, random, (q) => hypot(q.x / 0.088, (q.y + 0.004) / 0.08) > 0.98 || q.z < 0.02)) {
+  for (const p of scatter(headPoints, headFaces, rich ? 5200 : 440, random, (q) => hypot(q.x / 0.088, (q.y + 0.004) / 0.08) > 0.98 || q.z < 0.02)) {
     slope(skull, p, n);
     const way = v3(p.x * 1.1, p.y * 0.7 - 0.05, -0.16);
     way.addScaledVector(n, -way.dot(n)).normalize();
@@ -672,12 +779,16 @@ export function sculptSloth(seed: number) {
     const tip = mid.clone().addScaledVector(lean.addScaledVector(n, -0.2).add(v3(0, -0.35, 0)).normalize(), long * 0.5);
     hood(p).multiplyScalar(random.between(0.85, 1.15));
     const open = openness(p.clone().applyMatrix4(inFace), turned(n));
-    hide.lock(p.clone().addScaledVector(n, -0.004).applyMatrix4(inFace), mid.applyMatrix4(inFace), tip.applyMatrix4(inFace), turned(n.clone().add(jitter(0.2))), random.between(0.0042, 0.0062), colour, open, onHead);
+    if (rich) {
+      const root = p.clone().addScaledVector(n, -0.002);
+      const [one, two] = [root.clone().lerp(mid, 0.66), mid.clone().lerp(tip, 0.36)];
+      hide.hair([root.applyMatrix4(inFace), one.applyMatrix4(inFace), two.applyMatrix4(inFace), tip.applyMatrix4(inFace)], turned(n.clone().add(jitter(0.25))), random.between(0.0011, 0.0019), colour, open, onHead);
+    } else hide.lock(p.clone().addScaledVector(n, -0.004).applyMatrix4(inFace), mid.applyMatrix4(inFace), tip.applyMatrix4(inFace), turned(n.clone().add(jitter(0.2))), random.between(0.0042, 0.0062), colour, open, onHead);
   }
 
   // Eyes.
   for (const side of [-1, 1]) {
-    const [rows, sides] = [6, 9];
+    const [rows, sides] = rich ? [16, 24] : [6, 9];
     const first: number[] = [];
     for (let i = 0; i <= rows; i++)
       for (let j = 0; j <= sides; j++) {
@@ -701,11 +812,11 @@ export function sculptSloth(seed: number) {
     const side = v3(1, 0, 0);
     for (const j of [-1, 0, 1]) {
       const rings: number[][] = [];
-      const [rows, sides] = [5, 4];
+      const [rows, sides] = rich ? [14, 10] : [5, 4];
       for (let r = 0; r <= rows; r++) {
         const t = r / rows;
         const a = mix(-0.22, 1.9 - 0.12 * abs(j), t);
-        const far = branchThick(limb.x) + mix(0.03, 0.002, t ** 0.8) + 0.02 * sin(PI * t ** 0.9);
+        const far = branchThick(limb.x) + mix(0.026, 0.002, t ** 1.4) + 0.005 * sin(PI * t ** 0.9);
         out.set(0, sin(a), cos(a));
         const middle = out.clone().multiplyScalar(far).add(v3(j * 0.032 * (1 + 0.3 * t), 0, 0));
         const thick = 0.0155 * (1 - t) ** 0.55 + 0.0012;
@@ -721,7 +832,7 @@ export function sculptSloth(seed: number) {
       for (let r = 0; r < rows; r++) for (let s = 0; s < sides; s++) hide.face(rings[r][s], rings[r][(s + 1) % sides], rings[r + 1][(s + 1) % sides], rings[r + 1][s]);
     }
   });
-  return hide.build();
+  return hide.build(rich);
 }
 
 /** Turns hex colours into GLSL. */
@@ -734,6 +845,7 @@ const hidePaint = (air: Air, uniforms: Record<string, { value: unknown }>) =>
   createPaint(air, {
     uniforms,
     declare: /* glsl */ `
+${air.quality === 'rich' ? '#define RICH' : ''}
 uniform float uLids;
 varying vec4 vA, vFlow;`,
     attributes: /* glsl */ `
@@ -753,7 +865,13 @@ uniform vec3 uLook;`,
     // A lock of hair shows its width to the eye, and its tip stirs in the wind.
     p += wind((modelMatrix * vec4(p, 1.0)).xyz, a.x, a.z) * 0.035;
     vec3 over = cross(mat3(rig) * flow.xyz, normalize(uLook - p) + n * 0.15);
-    p += over / max(length(over), 0.2) * a.y;
+    float wide = a.y;
+    #ifdef RICH
+      // From far away a hair would be thinner than a pixel, and glitter. So it's never much thinner than that.
+      float pixel = distance(uLook, p) / (projectionMatrix[1][1] * uScreen.y * 0.5);
+      wide = sign(wide) * max(abs(wide), pixel * 0.42);
+    #endif
+    p += over / max(length(over), 0.2) * wide;
   }`,
     paint: /* glsl */ `
   n = normalize(vNormalW);
@@ -766,15 +884,23 @@ uniform vec3 uLook;`,
     float s = 0.0;
     for (int i = 0; i < 7; i++) s += noise3((vLocal + vFlow.xyz * (float(i) - 3.0) * 0.0125) * 78.0);
     base *= mix(0.5, 0.95, smoothstep(0.33, 0.66, s / 7.0));
+    #ifdef RICH
+      // Deep between the hairs it's dark.
+      base *= 0.6;
+    #endif
   } else if (kind < 1.5) {
-    float strands = noise(vec2(vA.y * 420.0 + vA.z * 91.0, vA.x * 2.0 + vA.z * 37.0));
-    base *= mix(0.6, 1.12, smoothstep(0.0, 0.75, vA.x)) * (0.78 + 0.44 * strands);
+    #ifdef RICH
+      base *= mix(0.38, 1.14, smoothstep(0.0, 0.7, vA.x)) * (0.86 + 0.28 * fract(vA.z * 13.0));
+    #else
+      float strands = noise(vec2(vA.y * 420.0 + vA.z * 91.0, vA.x * 2.0 + vA.z * 37.0));
+      base *= mix(0.6, 1.12, smoothstep(0.0, 0.75, vA.x)) * (0.78 + 0.44 * strands);
+    #endif
     base = mix(base, base * vec3(1.06, 1.0, 0.89), fract(vA.z * 7.0));
     // Sun in the outermost hair.
     leafy = 0.8 * vA.x * smoothstep(0.35, 0.9, edge) * smoothstep(-0.7, 0.3, n.y);
     through = mix(base, vec3(dot(base, vec3(0.33))), 0.35) * 1.5 + vec3(0.09, 0.075, 0.04);
     shade *= 0.78 + 0.22 * smoothstep(-0.95, -0.1, n.y);
-  } else if (kind < 2.5) {
+  } else if (kind < 2.5 || kind > 4.5) {
     vec3 h = vFlow.xyz;
     vec2 q = vec2(abs(h.x), h.y);
     float front = smoothstep(-0.005, 0.045, h.z);
@@ -805,6 +931,8 @@ uniform vec3 uLook;`,
     float nostril = 1.0 - smoothstep(0.0026, 0.0046, length((q - vec2(0.0088, -0.0195)) * vec2(0.8, 1.25)));
     base = mix(base, mix(skin, vec3(0.06, 0.04, 0.035), nostril), bare);
     shade = mix(shade, 1.0, pale * 0.5);
+    // Each little hair of the face is darker at its root.
+    if (kind > 4.5) base *= mix(0.9, 1.07, vA.x) * (0.92 + 0.16 * vA.z);
   } else if (kind < 3.5) {
     vec3 e = vFlow.xyz;
     float lid = smoothstep(-0.05, 0.05, e.y - mix(0.72, -0.62, uLids) + 0.18 * e.x * e.x);
@@ -827,17 +955,18 @@ uniform vec3 uLook;`,
 /* ---------------------------------------------------------------- the branch to look at */
 
 function createBranch(air: Air, random: Random) {
+  const rich = air.quality === 'rich';
   const mould = createMould();
   const twigs: { at: Vector3; out: Vector3 }[] = [];
   const at = (x: number): V3 => [x, branchY(x), branchZ(x)];
-  const rows = 25;
+  const rows = rich ? 70 : 25;
   const rings = Array.from({ length: rows + 1 }, (_, i) => {
     const x = mix(ENDS[1], ENDS[0], i / rows);
     // Swellings where twigs once grew.
     const knot = 0.018 * exp(-(((x - 1.25) / 0.13) ** 2)) + 0.014 * exp(-(((x + 1.3) / 0.1) ** 2));
     return { at: at(x), wide: branchThick(x) * (1 + 0.05 * sin(x * 7)) + knot, high: branchThick(x) * (1 + 0.04 * sin(x * 5 + 2)) + knot };
   });
-  mould.loft([{ at: at(ENDS[1] + 0.05), wide: 0.002, high: 0.002 }, ...rings], 11);
+  mould.loft([{ at: at(ENDS[1] + 0.05), wide: 0.002, high: 0.002 }, ...rings], rich ? 26 : 11);
   // Twigs for leaves to grow on. They wander a little, and rise towards the light.
   const sprout = (x: number, out: V3, long: number, thick: number) => {
     const way = v3(...out).normalize();
@@ -933,6 +1062,8 @@ export interface Sloth extends Creature {
   twigs: { at: Vector3; out: Vector3 }[];
   /** How far it's into answering a click: it rises from 0 to 1, stays there while it waves, and sinks back to 0. */
   readonly replying: number;
+  /** Puts on a finer coat of the same shape. */
+  wear(coat: BufferGeometry): void;
 }
 
 /** A brown-throated sloth under its branch. The branch runs along x through the origin, and the sloth hangs below it. */
@@ -948,8 +1079,18 @@ export function createSloth(air: Air, { seed, made = sculptSloth(seed) }: { seed
     { x: HEAD_AT.x, y: HEAD_AT.y, z: HEAD_AT.z, r: 0.17 },
     { x: -0.3, y: -0.35, z: 0.05, r: 0.3 },
   ];
-  const step = ({ dt, eye }: Pick<Frame, 'dt' | 'eye'>) => {
-    rig.step(dt, eye);
+  const [way, lure] = [new Vector3(), new Vector3()];
+  const step = ({ dt, eye, scare }: Pick<Frame, 'dt' | 'eye'> & Partial<Frame>) => {
+    let pull = 0;
+    if (scare) {
+      // The place under the pointer that's nearest to its head, and a little in front of it.
+      way.set(scare.x, scare.y, scare.z).normalize();
+      const along = way.dot(lure.copy(rig.head).sub(eye));
+      lure.copy(eye).addScaledVector(way, along);
+      pull = scare.w * smooth(1.3, 0.35, lure.distanceTo(rig.head));
+      lure.addScaledVector(way, -0.5);
+    }
+    rig.step(dt, eye, lure, pull);
     uniforms.uBreath.value = 0.005 + 0.005 * rig.breath;
     uniforms.uLids.value = rig.lids;
     uniforms.uLook.value.copy(eye);
@@ -965,6 +1106,10 @@ export function createSloth(air: Air, { seed, made = sculptSloth(seed) }: { seed
       return rig.replying;
     },
     poke: () => rig.poke(),
+    wear(coat) {
+      hide.geometry.dispose();
+      hide.geometry = coat;
+    },
     step,
     dispose() {
       for (const mesh of [hide, branch.mesh]) {
