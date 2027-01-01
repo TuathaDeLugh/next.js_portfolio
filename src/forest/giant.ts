@@ -1,5 +1,7 @@
-import { BufferAttribute, DoubleSide, Group, Mesh, ShaderMaterial, Vector3, Vector4 } from 'three';
+import { BufferAttribute, Color, DoubleSide, Group, Mesh, ShaderMaterial, Vector3, Vector4 } from 'three';
 import { type Air, clamp, COMMON, createMould, createRandom, type Frame, LIGHT, mix, type Part, type Random, smooth } from './kit';
+import { createAnts, growCushion, growFern, growMushroom, growSeedling, growShelf, hangMoss, leaveSplinters, seatBeetle, weepResin } from './log-life';
+import { hills } from './patch';
 
 /** The middle of the tree, and the bark round it, in metres. */
 const PITH = 0.055;
@@ -109,6 +111,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * w;
 }`,
     fragmentShader: /* glsl */ `${COMMON}${LIGHT}
+${air.quality === 'rich' ? '#define RICH' : ''}
 #define RINGS ${rings.length}
 #define JOBS ${jobs}
 uniform float uRings[RINGS + 1];
@@ -176,6 +179,25 @@ void main() {
   base = mix(base, vec3(0.60, 0.25, 0.17), heart * smoothstep(0.52, 0.85, flame) * 0.45);
   base = mix(base, vec3(0.93, 0.68, 0.36), (1.0 - heart) * smoothstep(0.5, 0.9, flame) * 0.35);
 
+  #ifdef RICH
+  // Within a year, dozens of fine lines, one for every wet spell. They're pale and close, so the dark line of a winter is never mistaken for one of them.
+  float spell = g * 66.0 + 1.5 * around(vec2(turn * 40.0, g * 22.0), 40.0) + 5.0 * around(vec2(turn * 9.0, g * 4.0), 9.0);
+  float fine = pow(fract(spell), 2.2) * smoothstep(1.0, 0.9, fract(spell)), kept = hash(vec2(floor(spell), 3.0));
+  fine *= (0.25 + 0.75 * kept) * smoothstep(0.016, 0.006, px) * (1.0 - line);
+  float finer = smoothstep(0.35, 0.5, abs(fract(spell * 4.0) - 0.5)) * smoothstep(0.004, 0.0016, px) * (1.0 - line);
+  base *= mix(vec3(1.0), vec3(0.70, 0.60, 0.53), fine * 0.8 + finer * 0.25);
+  // Short splits from drying, each along a ray, widest in the middle.
+  float lots = exp2(floor(level) - 1.0);
+  vec2 dry = vec2(turn * lots, far * 2.6 + hash(vec2(mod(floor(turn * lots), lots), lots + 2.0)) * 9.0);
+  float some = hash(vec2(mod(floor(dry.x), lots), floor(dry.y) + 0.3)), reach = smoothstep(0.02, 0.5, fract(dry.y)) * smoothstep(0.98, 0.5, fract(dry.y));
+  float gape = abs(fract(dry.x) - 0.3 - 0.4 * fract(some * 9.1) + 0.05 * (noise(vec2(far * 24.0, some * 30.0)) - 0.5)) * 6.2832 * far / lots;
+  float hairline = smoothstep(px * 0.9, 0.0, gape - 0.016 * reach * (some - 0.74)) * step(0.8, some) * smoothstep(0.02, 0.2, reach) * smoothstep(0.1, 0.25, far);
+  // The saw came through in wide arcs, and left a step where it was turned.
+  float arc = length(vAt.xy - vec2(-3.9, 3.4)), bite = noise(vec2(arc * 31.0, 2.0)) - 0.5, turned = noise(vec2(arc * 7.0, 9.0));
+  bite *= smoothstep(0.014, 0.006, px) * (0.35 + 0.65 * smoothstep(0.35, 0.7, noise(vAt.xy * 1.3 + 3.0)));
+  base *= 1.0 + bite * 0.17 + (smoothstep(0.48, 0.5, turned) - smoothstep(0.5, 0.56, turned)) * 0.07;
+  #endif
+
   // The year that has only begun is fresh and pale.
   float fresh = last * step(uLast, 0.999);
   base = mix(base, vec3(1.0, 0.86, 0.60), fresh * 0.7);
@@ -215,6 +237,9 @@ void main() {
   base = mix(base, vec3(0.62, 0.40, 0.24), smoothstep(${float(PITH * 0.45)}, ${float(PITH * 0.25)}, far) * 0.8);
 
   // Damp and green where it lies on the ground, and under the moss at the top.
+  #ifdef RICH
+  base = mix(base, dark, hairline * (0.45 + 0.4 * smoothstep(0.85, 1.0, some)));
+  #endif
   float low = smoothstep(-0.9, -2.1, vAt.y + (blot - 0.5) * 1.1 + (ray - 0.5) * 0.3);
   base = mix(base, base * vec3(0.55, 0.60, 0.46), low * 0.8);
   float green = smoothstep(0.52, 0.75, noise(vAt.xy * 5.0) * 0.5 + smoothstep(0.80, 1.0, f) * 0.45 * (0.35 + abs(away.y)));
@@ -226,6 +251,9 @@ void main() {
 
   vec3 n = normalize(vNormalW);
   n = normalize(n + (vUp * 0.94 + vRight * 0.34) * ((stroke - 0.5) * 0.35 + (scratch - 0.5) * 0.25) + (vRight * -away.y + vUp * away.x) * (ray - 0.5) * 0.12);
+  #ifdef RICH
+  n = normalize(n + (vRight * -0.66 + vUp * 0.75) * bite * 0.5 + (vRight * away.x + vUp * away.y) * (fine - 0.25) * 0.14);
+  #endif
   // The bark stands proud and keeps the light off the wood beside it.
   float shade = mix(1.0, 0.35, smoothstep(1.0 - 0.05 - 0.07 * max(0.0, vLee), 1.0, f));
   shade = mix(shade, 1.0, fresh * 0.6);
@@ -233,6 +261,13 @@ void main() {
 
   // The light that soaks outwards, further along some rays than others.
   float soak = (ray - 0.5) * 0.10 + (flame - 0.5) * 0.10;
+  float pass = 0.86 + 0.28 * ray;
+  #ifdef RICH
+  // It runs in the wood itself: quickly along the pale fibres, slowly through the dense ones, and every line of growth holds some of it back.
+  float fingers = around(vec2(turn * k * 3.0, far * 1.3 + 4.0), k * 3.0);
+  soak += (fingers - 0.5) * 0.17;
+  pass = clamp(0.62 + 0.85 * (ray - 0.5) + 0.75 * (fingers - 0.5) + 0.42 * (1.0 - t) - 0.5 * fine + 0.5 * dash * step(0.55, pick), 0.16, 1.7);
+  #endif
   float warm = uRest * 0.62, glint = 0.0, front = 0.0;
   for (int i = 0; i < JOBS; i++) {
     vec4 j = uJobs[i];
@@ -245,11 +280,15 @@ void main() {
   }
   warm *= 1.0 + 0.05 * sin(uTime * 0.7 - f * 5.0);
   vec3 amber = base * base * vec3(0.30, 0.22, 0.14) + base * vec3(0.42, 0.25, 0.11);
-  plain += amber * warm * (0.62 + 0.38 * shade) * (0.86 + 0.28 * ray);
+  plain += amber * warm * (0.62 + 0.38 * shade) * pass;
+  #ifdef RICH
+  // Where the vessels are open, it shines out of them, and it glows deep in the splits.
+  plain += vec3(1.0, 0.56, 0.20) * warm * (pore * 0.16 + hairline * 0.13);
+  #endif
   plain += vec3(1.0, 0.70, 0.34) * (front * 0.20 * (0.5 + ray) + line * (1.0 - line) * 4.0 * glint * 0.16);
   // Bright wood stays wood: it never burns out.
   plain = min(plain, 0.6 + (plain - 0.6) * 0.45);
-  plain = mix(plain, vec3(0.055, 0.030, 0.022) * (1.0 + warm), split.x * 0.94);
+  plain = mix(plain, vec3(0.055, 0.030, 0.022) * (1.0 + warm) + vec3(0.16, 0.055, 0.012) * warm * float(${air.quality === 'rich' ? 1 : 0}), split.x * 0.94);
   gl_FragColor = air(plain, vMist, vWorld);
 }`,
   });
@@ -284,6 +323,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * w;
 }`,
     fragmentShader: /* glsl */ `${COMMON}${LIGHT}
+${air.quality === 'rich' ? '#define RICH' : ''}
 uniform float uRim;
 varying vec4 vA;
 varying vec3 vColor, vLocal, vWorld, vNormalW;
@@ -298,10 +338,10 @@ void main() {
   vec3 n = normalize(vNormalW) * (gl_FrontFacing ? 1.0 : -1.0);
   vec3 base = vColor, through = vColor * 1.5;
   float shade = vA.w, leafy = vSkin, warm = 0.0;
+  float clear = 1.0 - smoothstep(0.01, 0.06, fwidth(vA.y));
   if (vSkin < -0.5) {
     leafy = 0.0;
     float s = vA.y, cut = (1.0 - smoothstep(0.86, 1.0, vA.z)) * step(s, 0.03);
-    float clear = 1.0 - smoothstep(0.01, 0.06, fwidth(s));
     float grain = around(vec2(vA.x * 110.0, s * 1.6), 110.0);
     float fine = mix(0.5, around(vec2(vA.x * 420.0, s * 4.0 + vA.z * 2.0), 420.0), clear);
     // Long crumbs along the side.
@@ -324,6 +364,13 @@ void main() {
     // The splits come in from outside and close on the way.
     meat *= 1.0 - 0.8 * smoothstep(0.03, -0.05, vA.w + (crumb - 0.5) * 0.3 - (vA.z - 0.28) * 0.78);
     meat *= mix(0.4, 1.0, smoothstep(0.0, 0.09, vA.z));
+    #ifdef RICH
+    // Bark is laid down in thin sheets, one for every few years. They show as wavy lines round the cut.
+    float leaf_ = vA.z * 13.0 + 2.2 * around(vec2(vA.x * 90.0, vA.z * 3.0), 90.0) + 0.7 * grain;
+    float sheets = smoothstep(0.34, 0.48, abs(fract(leaf_) - 0.5)) * smoothstep(0.25, 0.45, vA.z) * clear * smoothstep(0.25, 0.6, fine * 0.6 + plate * 0.5);
+    meat = mix(meat, meat * vec3(0.50, 0.42, 0.38), sheets * (0.2 + 0.6 * hash(vec2(floor(leaf_), 5.0))));
+    meat = mix(meat, vec3(0.80, 0.58, 0.40), smoothstep(0.12, 0.0, abs(fract(leaf_) - 0.5)) * smoothstep(0.35, 0.6, vA.z) * clear * 0.35);
+    #endif
     base = mix(base, meat, cut);
     // Lichen in round patches, each with a paler edge.
     float spot = noise3(vLocal * 3.1) * 0.75 + crumb * 0.25;
@@ -350,10 +397,18 @@ void main() {
     base *= 0.45 + 1.0 * fur * shade;
     n = normalize(n + (fur - 0.5) * 0.9);
   }
+  #ifdef RICH
+  float wet = step(0.05, vSkin) * step(vSkin, 0.15);
+  #endif
   // Little blue gets down here, so warm colours have to hold their own.
   base *= mix(vec3(1.18, 1.0, 0.86), vec3(1.0), clamp(vSkin, 0.0, 1.0));
   vec3 c = lit(base * 1.35, through, n, shade, leafy, vWorld);
   c += base * vec3(0.50, 0.40, 0.26) * warm;
+  #ifdef RICH
+  // Resin and beetles have one small hard light on them, and resin lets the light through.
+  vec3 look = normalize(uEye - vWorld);
+  c += (vec3(0.95, 0.93, 0.80) * smoothstep(0.90, 0.965, dot(n, normalize(look + vec3(-0.25, 0.75, 0.1)))) * 0.62 + base * (1.0 - abs(dot(n, look))) * 0.5) * wet;
+  #endif
   gl_FragColor = air(c, vMist, vWorld);
 }`,
   });
@@ -560,6 +615,8 @@ export interface Giant extends Part {
   light(progress: number): void;
   radiusAt(year: number): number;
   marks: { year: number; at: Vector3 }[];
+  /** What's still to be grown on it, one short step after another. Empty unless there's a good card. */
+  later: readonly (() => void)[];
 }
 
 /**
@@ -586,7 +643,8 @@ export function createGiant(air: Air, { radius, long, years, jobs }: GiantOption
   };
 
   // The wood.
-  const SLICES = 120;
+  const rich = air.quality === 'rich';
+  const SLICES = rich ? 300 : 120;
   const ROWS = [0, 0.05, 0.13, 0.24, 0.37, 0.5, 0.62, 0.73, 0.83, 0.92, 1.035];
   const face = createMould();
   ROWS.forEach((f, r) => {
@@ -637,7 +695,20 @@ export function createGiant(air: Air, { radius, long, years, jobs }: GiantOption
   const heightOf = ({ deep, ridge }: { deep: number; ridge: (typeof ridges)[number] }, s: number) =>
     mix(ridge.deep, ridge.crown * (1 + 0.12 * Math.sin(s * 3.1 + ridge.chip) + 0.1 * Math.sin(s * 7.7 + ridge.chip * 3)), deep);
 
-  const near = across(SHAPE);
+  /** For a good card, the same ridges as real plates: steep sides, flaking tops, and breaks across them. */
+  const PLATE = [0, 0.05, 0.1, 0.17, 0.27, 0.39, 0.52, 0.64, 0.75, 0.84, 0.91, 0.96].map((u) => [u, Math.min(1, Math.min(u, 1 - u) / 0.13) ** 0.55 * (0.9 + 0.1 * Math.sin(Math.PI * u))] as const);
+  const roughly = (v: { turn: number; deep: number; ridge: (typeof ridges)[number] }, through: number, s: number) => {
+    const { turn, deep, ridge } = v;
+    const high = heightOf(v, s);
+    // A plate ends where the one behind it begins.
+    const cross = Math.abs(((s * (1.1 + 0.5 * Math.sin(ridge.chip)) + ridge.chip * 0.37) % 1) - 0.5);
+    const flake = Math.floor(hills(turn * 190, s * 4.5, 2) * 3.2) / 3.2;
+    return high * (1 + deep * (0.13 * (flake - 0.5) + 0.1 * (hills(turn * 420, s * 11, 5) - 0.5)) * smooth(0.5, 1, through)) - 0.3 * deep * smooth(0.06, 0, cross) * smooth(0.02, 0.15, s);
+  };
+  /** What's too much to do at once, in steps that are short enough to fit between two frames. */
+  const later: (() => void)[] = [];
+  const plates = createHideMould();
+  const near = across(rich ? PLATE : SHAPE);
   // Up out of the cut, over the rough lip, and back along the side.
   const LIP = [
     [0, -0.05, 0],
@@ -648,7 +719,27 @@ export function createGiant(air: Air, { radius, long, years, jobs }: GiantOption
     [1, 0, 0.34],
     [1, 0, 0.9],
   ] as const;
-  hide.sheet(
+  if (rich) {
+    const through = [0, 0.05, 0.1, 0.16, 0.23, 0.31, 0.39, 0.47, 0.55, 0.63, 0.71, 0.79, 0.86, 0.92, 0.97];
+    const down = [0.008, 0.03, 0.07, 0.12, 0.18, 0.25, 0.33, 0.42, 0.52, 0.63, 0.75, 0.9];
+    const torn = (v: (typeof near)[number], b: number) =>
+      (0.075 * smooth(0, 0.1, b) * (1 - 0.75 * b ** 5) + 0.03 * Math.sin(v.ridge.chip * 5)) * (v.deep ? 1 : 0.2) + 0.05 * (hills(v.turn * 260, b * 5, 1) - 0.5) + 0.022 * (hills(v.turn * 900, b * 9, 6) - 0.5) + (Math.floor(b * 4 + 2 * hills(v.turn * 120, 1)) % 2 ? 0.012 : 0);
+    /** Rows through the cut first, then rows down the side. They share the one on the edge. */
+    const rows = [...through.map((b) => [b, 0]), ...down.map((s) => [1, s])];
+    const lay = (from: number, to: number) => () => {
+      const some = rows.slice(from, to);
+      plates.sheet(
+        some.map(([b, s]) => near.map((v): V3 => {
+          const p = onBark(v.turn, b, roughly(v, b, s), s);
+          if (!s) p[2] += b ? torn(v, b) : -0.05;
+          return p;
+        })),
+        (r, k) => ({ own: [near[k].turn, some[r][1], some[r][0], near[k].deep] }),
+        true,
+      );
+    };
+    later.push(lay(0, 9), lay(8, through.length + 1), lay(through.length, rows.length));
+  } else hide.sheet(
     LIP.map(([b, z, s]) =>
       near.map((v) => {
         const p = onBark(v.turn, b, heightOf(v, s), s);
@@ -712,6 +803,12 @@ export function createGiant(air: Air, { radius, long, years, jobs }: GiantOption
     hide.skin(0);
   }
 
+  const marks = rings.map(({ year, inner, outer }) => {
+    const [x, y, z] = onFace(LABELS, (inner + outer) / 2 / wood);
+    return { year, at: new Vector3(x, y, z + 0.02) };
+  });
+  const life = createHideMould();
+
   // What lives on it.
   const SHELF = ['#5c3a29', '#94603a', '#6e4630', '#c08a52'] as const;
   const SCARLET = ['#b8452a', '#d9602f', '#c94f2b', '#e98a46'] as const;
@@ -720,18 +817,69 @@ export function createGiant(air: Air, { radius, long, years, jobs }: GiantOption
     p[2] += 0.02;
     return p;
   };
-  for (const [deg, b, size] of [[-31, 0.8, 0.42], [-22, 0.9, 0.3], [-39, 1, 0.27]] as const) growBracket(hide, rim(deg, b), new Vector3(0.5, -0.5, 0.8), size, SHELF, random);
-  for (const [deg, b, size] of [[207, 0.7, 0.19], [201, 0.9, 0.14], [212, 0.9, 0.15], [216, 0.6, 0.11]] as const) growBracket(hide, rim(deg, b), new Vector3(-0.35, -0.55, 0.85), size, SCARLET, random);
+  const SHELVES = [[-31, 0.8, 0.42], [-22, 0.9, 0.3], [-39, 1, 0.27]] as const;
+  const REDS = [[207, 0.7, 0.19], [201, 0.9, 0.14], [212, 0.9, 0.15], [216, 0.6, 0.11]] as const;
+  const CUSHIONS = [[118, 0.1, 0.15], [111, 0.22, 0.2], [99, 0.12, 0.13], [84, 0.16, 0.19], [76, 0.3, 0.14], [62, 0.12, 0.13], [131, 0.3, 0.16], [92, 0.7, 0.24]] as const;
+  const FERNS = [[108, 0.34, 0.9, 8, 1.9, 5.4], [72, 0.5, 0.66, 7, 1.1, 5.4], [146, 0.3, 0.5, 5, 2.4, 3.6]] as const;
+  if (rich) {
+    const colours = (list: readonly string[]) => list.map((c) => new Color(c));
+    const outwards = (degrees: number) => new Vector3(Math.cos((degrees / 180) * Math.PI), Math.sin((degrees / 180) * Math.PI), 0.15);
+    later.push(() => {
+      for (const [deg, b, size] of SHELVES) growShelf(life, rim(deg, b), new Vector3(0.5, -0.5, 0.8), size, colours(SHELF), random);
+      for (const [deg, b, size] of [[-46, 0.95, 0.15], [-15, 1, 0.13]] as const) growShelf(life, rim(deg, b), new Vector3(0.5, -0.5, 0.8), size, colours(SHELF), random);
+    });
+    later.push(() => {
+      for (const [deg, b, size] of [...REDS, [196, 0.75, 0.08], [220, 0.85, 0.09]] as const) growShelf(life, rim(deg, b), new Vector3(-0.35, -0.55, 0.85), size, colours(SCARLET), random);
+    });
+    for (const [deg, s, size, fronds, lean, open] of FERNS) later.push(() => growFern(life, perch(deg, s), size, fronds + 1, random, lean, open));
+    later.push(() => growFern(life, perch(52, 0.2), 0.34, 6, random, 0.9, 5), () => growFern(life, perch(163, 0.15), 0.3, 5, random, 2.6, 4));
+    for (const half of [0, 1]) later.push(() => CUSHIONS.filter((_, i) => i % 2 === half).forEach(([deg, s, size]) => growCushion(life, perch(deg, s), outwards(deg), size, random)));
+    later.push(() => {
+      for (const [deg, s, size] of [[123, 0.05, 0.09], [104, 0.04, 0.1], [88, 0.03, 0.08], [69, 0.05, 0.11], [56, 0.04, 0.09], [139, 0.06, 0.1], [151, 0.05, 0.08], [47, 0.1, 0.1]] as const) growCushion(life, perch(deg, s, 0.85), outwards(deg), size, random);
+      // It hangs over the edge, in front of the bark.
+      for (let i = 0; i < 46; i++) {
+        const deg = random.between(50, 156);
+        const p = rim(deg, random.between(0.7, 0.98));
+        hangMoss(life, [p[0], p[1], p[2] + 0.06], random.between(0.05, 0.19), random);
+      }
+    });
+    later.push(() => {
+      for (const [deg, b, many, size] of [[128, 0.96, 7, 0.16], [66, 0.97, 6, 0.14], [176, 0.9, 5, 0.12], [-6, 0.92, 6, 0.13], [238, 0.9, 5, 0.1]] as const)
+        for (let i = 0; i < many; i++) {
+          const here = deg + random.between(-3.2, 3.2);
+          // At the sides they sit one above the other, so there they're spread over the whole thickness of the bark.
+          const p = rim(here, b - random() * mix(0.5, 0.14, Math.abs(Math.sin((deg / 180) * Math.PI))));
+          growMushroom(life, [p[0], p[1], p[2] + 0.03], new Vector3(Math.cos((here / 180) * Math.PI) * 0.6, Math.sin((here / 180) * Math.PI) * 0.3, 1), size * random.between(0.55, 1.1), random);
+        }
+      growSeedling(life, perch(88, 0.3), 0.5, 0.5, random);
+      growSeedling(life, perch(94, 0.55), 0.36, 2, random);
+      growSeedling(life, perch(133, 0.12), 0.2, 1.1, random);
+    });
+    later.push(() => {
+      // Resin comes out where the sapwood was cut, and at the lips of the great split.
+      for (let i = 0; i < 30; i++) {
+        const [angle, f] = i < 21 ? [[0.35, 2.5, 3.5, 4.6, 5.3][i % 5] + random.between(-0.07, 0.07), random.between(0.972, 0.99)] : [CRACKS[0][0] * 6.2832 + random.between(0.012, 0.03) * (i % 2 ? 1 : -1), random.between(0.72, 0.97)];
+        const p = onFace(angle, f);
+        weepResin(life, [p[0], p[1], p[2] + 0.002], random.between(0.004, 0.015), random() < 0.6 ? random.between(1, 4.5) : 0);
+      }
+      // The last of it broke before the saw came through.
+      leaveSplinters(life, (k) => onFace(-2.02 + 0.36 * k * k, 0.986 - 0.012 * Math.abs(Math.sin(k * 7))), 17, random);
+      const seat = onFace(0.12, 0.8);
+      seatBeetle(life, [seat[0], seat[1], seat[2] + 0.004], 0.085, 0.6);
+    });
+  }
+  else {
+  for (const [deg, b, size] of SHELVES) growBracket(hide, rim(deg, b), new Vector3(0.5, -0.5, 0.8), size, SHELF, random);
+  for (const [deg, b, size] of REDS) growBracket(hide, rim(deg, b), new Vector3(-0.35, -0.55, 0.85), size, SCARLET, random);
 
-  for (const [deg, s, size] of [[118, 0.1, 0.15], [111, 0.22, 0.2], [99, 0.12, 0.13], [84, 0.16, 0.19], [76, 0.3, 0.14], [62, 0.12, 0.13], [131, 0.3, 0.16], [92, 0.7, 0.24]] as const) {
+  for (const [deg, s, size] of CUSHIONS) {
     const turn = (deg / 180) * Math.PI;
     layCushion(hide, perch(deg, s), new Vector3(Math.cos(turn), Math.sin(turn), 0.15), size, random);
   }
-  plantFern(hide, perch(108, 0.34), 0.9, 8, random, 1.9, 5.4);
-  plantFern(hide, perch(72, 0.5), 0.66, 7, random, 1.1, 5.4);
-  plantFern(hide, perch(146, 0.3), 0.5, 5, random, 2.4, 3.6);
+  for (const [deg, s, size, fronds, lean, open] of FERNS) plantFern(hide, perch(deg, s), size, fronds, random, lean, open);
   plantSeedling(hide, perch(88, 0.3), 0.5, 0.5);
   plantSeedling(hide, perch(94, 0.55), 0.36, 2);
+  }
 
   const inside = (year: number) => radiusAt(year) / wood;
   const last = rings[rings.length - 1];
@@ -747,10 +895,27 @@ export function createGiant(air: Air, { radius, long, years, jobs }: GiantOption
   };
   const group = new Group();
   const woodMesh = new Mesh(face.build(), createWood(air, wood, rings, uniforms, glow.length));
-  const { geometry, skins } = hide.build();
-  geometry.setAttribute('skin', new BufferAttribute(skins, 1));
-  const hideMesh = new Mesh(geometry, createHide(air, uniforms));
+  const shape = (from: HideMould) => {
+    const { geometry, skins } = from.build();
+    geometry.setAttribute('skin', new BufferAttribute(skins, 1));
+    return geometry;
+  };
+  const skinned = createHide(air, uniforms);
+  const hideMesh = new Mesh(shape(hide), skinned);
   group.add(woodMesh, hideMesh);
+  const meshes = [woodMesh, hideMesh];
+  let ants: ReturnType<typeof createAnts> | null = null;
+  if (rich)
+    later.push(() => {
+      plates.skin(-1);
+      const barkMesh = new Mesh(shape(plates), skinned);
+      const lifeMesh = new Mesh(shape(life), skinned);
+      meshes.push(barkMesh, lifeMesh);
+      // The ants come out of the great split, and go down along the edge of the wood until they're behind the brackets.
+      const from = CRACKS[0][0] * Math.PI * 2;
+      ants = createAnts(air, Array.from({ length: 27 }, (_, i) => onFace(mix(from, -0.6, i / 26), 0.915 + 0.022 * Math.sin(i * 0.55) + 0.012 * Math.sin(i * 1.7))), 26);
+      group.add(barkMesh, lifeMesh, ants.mesh);
+    });
 
   let wanted = 0;
   let shown = 0;
@@ -798,15 +963,14 @@ export function createGiant(air: Air, { radius, long, years, jobs }: GiantOption
     /** How far from the pith the tree had grown by then, in metres, before the wobble. */
     radiusAt,
     /** The middle of each year's ring, up and to the left, for its label. */
-    marks: rings.map(({ year, inner, outer }) => {
-      const [x, y, z] = onFace(LABELS, (inner + outer) / 2 / wood);
-      return { year, at: new Vector3(x, y, z + 0.02) };
-    }),
+    marks,
+    later,
     dispose() {
-      for (const mesh of [woodMesh, hideMesh]) {
+      for (const mesh of meshes) {
         mesh.geometry.dispose();
         mesh.material.dispose();
       }
+      ants?.dispose();
     },
   };
 }

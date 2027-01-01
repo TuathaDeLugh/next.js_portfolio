@@ -84,4 +84,19 @@ describe('the giant', () => {
     });
     expect(triangles).toBeLessThanOrEqual(12000);
   });
+
+  it('grows the rest of itself in steps, on the same years', () => {
+    const rich = createGiant(createAir('rich'), { radius: 2.3, long: 26, years: SPAN, jobs: [{ from: 2023.7, to: 2027 }] });
+    expect(giant.later).toHaveLength(0);
+    for (const step of rich.later) step();
+    let triangles = 0;
+    rich.group.traverse((o) => {
+      const g = (o as import('three').Mesh).geometry;
+      if (!g) return;
+      triangles += g.index!.count / 3;
+      for (const name of ['position', 'normal']) expect(Array.from(g.getAttribute(name).array).every(Number.isFinite)).toBe(true);
+    });
+    expect(triangles).toBeLessThan(260000);
+    expect(rich.marks).toEqual(giant.marks);
+  });
 });

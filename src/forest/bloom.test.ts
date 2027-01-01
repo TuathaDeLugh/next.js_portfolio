@@ -17,8 +17,8 @@ const pods = () => {
 const flowers = () => {
   const part = createFlowers(createAir(), 5);
   for (let i = 0; i < 5; i++) part.place(i, new Vector3(i, 50, -9), 1);
-  const [plants, halos] = part.group.children as Mesh[];
-  return { part, plants, halos, amount: (i: number) => plants.geometry.getAttribute('own').getX(i) };
+  const [plants, limb] = part.group.children as Mesh[];
+  return { part, plants, limb, amount: (i: number) => plants.geometry.getAttribute('own').getX(i) };
 };
 
 describe('easing', () => {
@@ -93,8 +93,10 @@ describe('pods', () => {
 
 describe('flowers', () => {
   it('stay within their budget', () => {
-    const { part, plants, halos } = flowers();
-    expect(triangles(plants) + triangles(halos)).toBeLessThanOrEqual(1600);
+    const { part, plants, limb } = flowers();
+    part.step!(frame(0, 0));
+    // Five flowers and their limb together, which is what the simpler ones cost.
+    expect(5 * triangles(plants) + triangles(limb)).toBeLessThanOrEqual(7570);
     expect(part.group.children).toHaveLength(2);
   });
   it('open without a jump, and at once when Motion is off', () => {
