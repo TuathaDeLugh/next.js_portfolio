@@ -16,7 +16,8 @@ const KEEP = [
  * It holds on to the bark at the origin and opens along +y. About half a metre across. color.r is how near the heart a leaf is.
  */
 export const BROMELIAD: Kind = {
-  geometry(detail) {
+  geometry(level) {
+    const detail = Math.max(0, level - 1) as 0 | 1 | 2;
     const m = createMould();
     const random = createRandom(77);
     for (let i = 0; i < COUNT; i++) {
@@ -52,8 +53,8 @@ export const BROMELIAD: Kind = {
       const heart = new Color(1 - smooth(0.12, 0.72, k), tone, 0);
       sheet(
         m,
-        [[0, 0.16, 0.32, 0.47, 0.61, 0.75, 0.89, 1], [0, 0.3, 0.58, 0.8, 1], [0, 0.32, 0.68, 1]][detail],
-        detail === 2 ? [-1, 1] : [-1, 0, 1],
+        level ? [[0, 0.16, 0.32, 0.47, 0.61, 0.75, 0.89, 1], [0, 0.3, 0.58, 0.8, 1], [0, 0.32, 0.68, 1]][detail] : [0, 0.09, 0.19, 0.3, 0.41, 0.52, 0.63, 0.74, 0.84, 0.92, 0.97, 1],
+        !level ? [-1, -0.62, -0.25, 0.25, 0.62, 1] : detail === 2 ? [-1, 1] : [-1, 0, 1],
         at,
         (t, s) => [t, s, 0.55 * Math.pow(t, 1.3) * mix(0.5, 1, k), clamp(mix(0.16, 0.5, smooth(0, 0.3, t)) + 0.4 * smooth(0.2, 0.9, t) + 0.1 * Math.abs(s) + 0.14 * (1 - k))],
         () => heart,
@@ -85,9 +86,12 @@ export const BROMELIAD: Kind = {
   base = mix(base, vec3(0.3, 0.16, 0.17), tooth * 0.75);
   through = mix(through, vec3(0.4, 0.18, 0.15), tooth * 0.7);
   base = mix(base, vec3(0.5, 0.18, 0.18), smoothstep(0.93, 1.0, t) * 0.7);
-  vec3 look = normalize(vWorld - uEye);
-  float shine = smoothstep(0.4, 0.95, reflect(look, n).y) * shade * step(0.0, n.y);
-  base = mix(base, byHeight(uMist, vWorld.y + 6.0) * 0.95 + 0.08, shine * 0.24);`,
+  #ifdef RICH
+    float run = vA.y * 7.0 + vColor.g * 5.0;
+    vein = ruled(run, 0.3, clamp(fwidth(run) * 1.4, 0.0, 1.0)) * 0.4;
+    base *= 1.0 - 0.12 * vein;
+  #endif
+  wax = 0.6;`,
 };
 
 /** A bromeliad on a trunk or a bough, with a few younger ones beside it. `out` is the way the bark faces there; they lean from that towards the light. */

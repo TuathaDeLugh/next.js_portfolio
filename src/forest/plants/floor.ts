@@ -2,6 +2,8 @@ import { BufferAttribute, BufferGeometry, Color, Euler, Mesh, Quaternion, Shader
 import type { Kind, Planting } from '../foliage';
 import { type Air, clamp, COMMON, createMould, createRandom, LIGHT, mix, type Part, type Random, smooth } from '../kit';
 import { blade, ovalWithDrip, sheet, stem } from './fig';
+import { oval, plane, swell as quilt, veined } from './leafwork';
+import { carve, WATER } from './stream';
 
 /** A smooth random field, the same on every visit. About -1 to 1. */
 function swell(x: number, z: number, seed: number) {
@@ -15,30 +17,69 @@ function swell(x: number, z: number, seed: number) {
   return mix(mix(value(i, j), value(i + 1, j), u), mix(value(i, j + 1), value(i + 1, j + 1), u), v);
 }
 
-/** How high the ground is at a place, in metres. Nearly level round the shaft, and in long swells further out. */
+/** How high the ground is at a place, in metres. Nearly level round the shaft, and in long swells further out, with a creek cut into it. */
 export function floorAt(x: number, z: number) {
   const away = Math.hypot(x, z);
   const near = swell(x / 6.5 + 3.3, z / 6.5 - 1.7, 1) * 0.16 + swell(x / 2.9, z / 2.9, 2) * 0.055;
   const far = swell(x / 13 - 5.1, z / 13 + 2.4, 3) * 0.66;
-  return near + far * smooth(10, 24, away);
+  return carve(near + far * smooth(10, 24, away), x, z);
+}
+/** How much water stands over a place, in metres. Below 0 it's dry. */
+export const waterAt = (x: number, z: number) => WATER - floorAt(x, z);
+
+/** Something that stands or lies on the ground: leaves drift up against it, and it keeps the light off. Round, or as long as from here to `to`. */
+export interface Thing {
+  x: number;
+  z: number;
+  radius: number;
+  to?: { x: number; z: number };
+}
+/** How far it is to the nearest of them, from its edge. */
+function besides(things: readonly Thing[], x: number, z: number) {
+  let near = 9;
+  for (const t of things) {
+    let [px, pz] = [t.x, t.z];
+    if (t.to) {
+      const [dx, dz] = [t.to.x - t.x, t.to.z - t.z];
+      const k = clamp(((x - px) * dx + (z - pz) * dz) / (dx * dx + dz * dz));
+      px += dx * k;
+      pz += dz * k;
+    }
+    near = Math.min(near, Math.hypot(x - px, z - pz) - t.radius);
+  }
+  return Math.max(0, near);
 }
 
 const RADIUS = 60;
 
 /** The forest floor. Its middle is the foot of the shaft, and it lies round y = 0. */
-export function createGround(air: Air): Part {
-  const around = 80;
-  const rings = 30;
-  const position: number[] = [0, floorAt(0, 0), 0];
+export function createGround(air: Air, things: readonly Thing[] = []): Part {
+  const rich = air.quality === 'rich';
+  const around = rich ? 288 : 80;
+  const rings = rich ? 128 : 30;
+  const position: number[] = [];
+  /** How much light gets there, and how deep the leaves lie. */
+  const own: number[] = [];
+  const lay = (x: number, z: number) => {
+    const away = Math.hypot(x, z);
+    const off = away < 27 ? besides(things, x, z) : 9;
+    let y = floorAt(x, z);
+    const wet = y < WATER + 0.02;
+    const drift = wet ? 0 : Math.exp(-off / 0.42) * (0.75 + 0.5 * swell(x * 1.3, z * 1.3, 7));
+    if (rich && !wet) y += 0.13 * drift + away * 0.0006 * swell(x * 2.6, z * 2.6, 5) + 0.018 * swell(x * 3.1, z * 3.1, 6) - 0.006;
+    position.push(x, y, z);
+    own.push(1 - 0.62 * Math.exp(-off / 0.6), clamp(drift));
+  };
+  lay(0, 0);
   const index: number[] = [];
   for (let r = 1; r <= rings; r++) {
     // Rings half a metre apart near the middle, and four metres apart at the edge.
     const k = r / rings;
-    const away = RADIUS * (0.24 * k + 0.76 * Math.pow(k, 2.3));
+    const away = RADIUS * (rich ? 0.3 * k + 0.7 * Math.pow(k, 4.2) : 0.24 * k + 0.76 * Math.pow(k, 2.3));
     for (let s = 0; s < around; s++) {
       const turn = ((s + (r % 2) * 0.5) / around) * Math.PI * 2;
       const [x, z] = [Math.cos(turn) * away, Math.sin(turn) * away];
-      position.push(x, floorAt(x, z), z);
+      lay(x, z);
       const here = 1 + (r - 1) * around + s;
       const next = 1 + (r - 1) * around + ((s + 1) % around);
       if (r === 1) index.push(0, next, here);
@@ -52,20 +93,26 @@ export function createGround(air: Air): Part {
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
+  geometry.setAttribute('own', new BufferAttribute(new Float32Array(own), 2));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
 
   const material = new ShaderMaterial({
     uniforms: air.uniforms,
+    defines: rich ? { RICH: 1 } : {},
     vertexShader: /* glsl */ `${COMMON}
+attribute vec2 own;
+varying vec2 vOwn;
 varying vec3 vWorld, vNormalW;
 void main() {
+  vOwn = own;
   vec4 w = modelMatrix * vec4(position, 1.0);
   vWorld = w.xyz;
   vNormalW = mat3(modelMatrix) * normal;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`,
     fragmentShader: /* glsl */ `${COMMON}${LIGHT}
+varying vec2 vOwn;
 varying vec3 vWorld, vNormalW;
 /** How far inside the edge of a leaf a spot is: broad below the middle, pointed, and bent along its length. */
 float inLeaf(vec2 f, float reach, float wide, float bent) {
@@ -117,7 +164,10 @@ void main() {
   // From far off, leaves are only a warmer, lighter patch.
   float seen = smoothstep(0.09, 0.03, px);
   vec3 many = mix(vec3(0.53, 0.41, 0.31), vec3(0.49, 0.39, 0.38), mid) * (0.86 + 0.28 * fine);
-  float strewn = smoothstep(0.2, 0.55, mid * 0.55 + fine * 0.3 + (1.0 - broad) * 0.3);
+  float strewn = smoothstep(0.2, 0.55, mid * 0.55 + fine * 0.3 + (1.0 - broad) * 0.3 + vOwn.y * 0.4);
+  // Close to the water the leaves have rotted to mud, and there are none on the bed.
+  float over = vWorld.y - (${WATER.toFixed(3)}), damp = smoothstep(0.16, 0.02, over + (fine - 0.5) * 0.06);
+  strewn *= 1.0 - 0.75 * damp;
   if (seen > 0.0) {
     vec3 near = base;
     vec4 l = fallen(p, 0.4, 0.3, 1.0, px, ink, tilt); near = mix(near, l.rgb * 0.72, l.a);
@@ -130,15 +180,28 @@ void main() {
   base *= vec3(1.64, 1.36, 1.4);
   // Moss, in soft cushions.
   float cushion = smoothstep(0.55, 0.72, noise(p * 0.47 + 31.0) * 0.72 + fine * 0.22 + 0.1 * grain);
+  // It likes the foot of a tree and the edge of the water.
+  cushion = max(cushion, smoothstep(0.5, 0.7, fine * 0.5 + mid * 0.3 + 0.35 * smoothstep(0.3, 0.05, abs(over - 0.1)) + 0.25 * (1.0 - vOwn.x)) * 0.9) * smoothstep(0.0, 0.05, over);
   vec3 moss = mix(vec3(0.42, 0.5, 0.33), vec3(0.74, 0.76, 0.42), smoothstep(0.25, 0.85, fine * 0.6 + grain * 0.45));
+  #ifdef RICH
+    // Each cushion is made of small tufts, lit on one side.
+    float tuft = mix(noise(p * 62.0), 0.5, smoothstep(0.006, 0.02, px)), lit_ = mix(noise(p * 62.0 + vec2(0.35, 0.2)), 0.5, smoothstep(0.006, 0.02, px));
+    moss *= 0.74 + 0.5 * tuft + 0.5 * (tuft - lit_);
+  #endif
   base = mix(base, moss, cushion * 0.85);
+  // Wet mud is dark, and so is the bed, where pale leaves have sunk.
+  base *= mix(vec3(1.0), vec3(0.56, 0.52, 0.5), damp * (1.0 - 0.5 * cushion));
   vec3 n = normalize(normalize(vNormalW) + vec3(tilt.x, 0.0, tilt.y) * seen * (1.0 - cushion) + vec3(fine - 0.5, 0.0, mid - 0.5) * 0.35);
-  float shade = clamp(0.55 + 0.35 * mid + 0.2 * (fine - 0.5), 0.0, 1.0);
+  float shade = clamp(0.55 + 0.35 * mid + 0.2 * (fine - 0.5), 0.0, 1.0) * vOwn.x;
   // The steps in the mist follow the lie of the land, not a pair of compasses.
   float mist = mistFor(vWorld + vec3(broad - 0.5, 0.0, mid - 0.5) * 7.0, vWorld);
   // The ground is gone in mist before it ends.
   mist = max(mist, smoothstep(${(RADIUS * 0.6).toFixed(1)}, ${(RADIUS * 0.96).toFixed(1)}, length(p)));
-  gl_FragColor = air(lit(base, base, n, shade, 0.0, vWorld), mist, vWorld);
+  vec3 colour = lit(base, base, n, shade, 0.0, vWorld);
+  // Mud shines where it's wettest.
+  vec3 look = normalize(vWorld - uEye);
+  colour = mix(colour, byHeight(uMist, 12.0), smoothstep(0.06, 0.0, abs(over - 0.02)) * pow(1.0 - clamp(-look.y, 0.0, 1.0), 2.0) * 0.4 * (1.0 - cushion) * smoothstep(0.3, 0.7, mid));
+  gl_FragColor = air(colour, mist, vWorld);
 }`,
   });
   const mesh = new Mesh(geometry, material);
@@ -153,9 +216,55 @@ void main() {
 
 const DEAD = ['#94704f', '#b3905a', '#7d6164', '#a98f72', '#866048', '#bf9c58', '#876a6d', '#94765a', '#73585f', '#a97e56'].map((c) => new Color(c));
 
+/** The same patch for a good graphics card: more leaves, of three kinds, each rolled up and cracked in its own way. */
+function fineLitter() {
+  const m = createMould();
+  const random = createRandom(19);
+  const many = 11;
+  for (let i = 0; i < many; i++) {
+    const round = i * 2.4 + random.between(-0.4, 0.4);
+    const away = 0.38 * Math.sqrt((i + 0.25) / many) + random.between(-0.03, 0.03);
+    const heading = random() * Math.PI * 2;
+    const sort = i % 3;
+    const long = [random.between(0.17, 0.26), random.between(0.22, 0.34), random.between(0.1, 0.15)][sort];
+    const wide = long * [random.between(0.26, 0.33), random.between(0.13, 0.17), random.between(0.36, 0.42)][sort];
+    const over = random() < 0.34;
+    const tone = DEAD[i % DEAD.length].clone().multiplyScalar(random.between(0.9, 1.12));
+    const along = new Vector3(Math.cos(heading), random.between(-0.05, 0.16), Math.sin(heading));
+    const middle = new Vector3(Math.cos(round) * away, 0.006 + 0.004 * i, Math.sin(round) * away);
+    const foot = middle.clone().addScaledVector(along, -long / 2);
+    const [curl, bow, lean, wrinkle] = [random.between(0.1, 0.42), random.between(0.1, 0.5), random.between(-0.25, 0.25), random.between(0, 6)];
+    const face = new Vector3(lean * Math.sin(heading), 1, -lean * Math.cos(heading));
+    const put = plane(foot, along, face, { long, droop: -bow, curl });
+    const shape = oval({ long, wide, full: sort === 2 ? 0.55 : 0.45, tip: sort === 1 ? 0.3 : 0.18 });
+    const top = over ? wide * (0.45 + curl) + long * bow * 0.25 : 0;
+    const place = (x: number, y: number, h: number) => {
+      const p = put(x, y, h);
+      // One that lies face down is a little roof.
+      if (over) p.y = middle.y + Math.max(0, top - Math.max(0, p.y - middle.y));
+      p.y = Math.max(0.002, p.y);
+      return p;
+    };
+    veined(m, {
+      ...shape, veins: 5, rows: 1, across: [0, 0.25, 0.65, 1], sweep: 0.2, place,
+      lift: (u, s, side, x) => 0.1 * x + 0.02 * long * quilt(u * 5) * smooth(0, 0.2, s) * smooth(1, 0.7, s) + 0.032 * long * s * s * Math.sin(u * 13 + side * 2 + wrinkle),
+      own: (_, s, side, __, y) => [clamp(y / long), side * s, 0, clamp(0.44 + 0.34 * s + 0.018 * i - (over ? 0.1 : 0))],
+      paint: tone,
+    });
+    // Its stalk.
+    if (over) continue;
+    const end = foot.clone().addScaledVector(along, -long * 0.16).setY(0.004);
+    const from = place(0, 0.004, 0);
+    stem(m, (t) => from.clone().lerp(end, t), () => 0.0016, 1, 3, () => [0.5, 0, 0, 0.6], () => tone);
+  }
+  return m.build();
+}
+
 /** A loose patch of dead leaves, 0.8 m across. They lie on y = 0 and look up along +y. */
 export const LITTER: Kind = {
-  geometry(detail) {
+  geometry(level) {
+    if (!level) return fineLitter();
+    const detail = (level - 1) as 0 | 1 | 2;
     const m = createMould();
     const random = createRandom(19);
     for (let i = 0; i < 10; i++) {
@@ -211,26 +320,32 @@ export const LITTER: Kind = {
   float rib = smoothstep(0.1, 0.03, y) * smoothstep(1.0, 0.8, vA.x);
   float k = (vA.x - y * 0.26) * 9.0;
   float soft = clamp(fwidth(k) * 1.5, 0.0, 1.0);
-  float vein = smoothstep(0.16 + soft, 0.04, abs(fract(k) - 0.5)) * (1.0 - soft);
+  vein = smoothstep(0.16 + soft, 0.04, abs(fract(k) - 0.5)) * (1.0 - soft);
   float blotch = noise(vLocal.xz * 46.0), speck = noise(vLocal.zx * 170.0);
   // The light down here is green, and would turn them olive.
   base *= vec3(1.85, 1.46, 1.5) * (0.84 + 0.32 * blotch);
   base = mix(base, base * vec3(0.66, 0.58, 0.68), smoothstep(0.58, 0.78, blotch * 0.65 + speck * 0.4) * 0.7);
   base = mix(base, base * vec3(1.3, 1.24, 1.12), rib * 0.6 + vein * 0.2);
   base = mix(base, base * vec3(0.72, 0.66, 0.68), smoothstep(0.86, 1.0, y + 0.1 * speck) * 0.6);
-  if (!gl_FrontFacing) base = mix(base, vec3(0.6, 0.53, 0.47) * (0.5 + 0.5 * shade), 0.35);`,
+  if (!gl_FrontFacing) base = mix(base, vec3(0.6, 0.53, 0.47) * (0.5 + 0.5 * shade), 0.35);
+  vein = max(vein * 0.6, rib);
+  wax = 0.3 * step(0.6, fract(vVary.z * 13.0 + vColor.r * 7.0));
+  // Here and there only a net of veins is left.
+  gone = eaten(vLocal.xz, y, 1.0 + step(0.7, fract(vColor.g * 31.0)));`,
+  bitten: true,
 };
 
 /** A tree that has only just begun: a thin stem, as high as a knee, with six big soft leaves in pairs. */
 export const SEEDLING: Kind = {
-  geometry(detail) {
+  geometry(level) {
+    const detail = Math.max(0, level - 1) as 0 | 1 | 2;
     const m = createMould();
     const random = createRandom(8);
     const path = (t: number) => new Vector3(0.016 * Math.sin(t * 5), 0.36 * t, 0.03 * t * t);
     const brown = new Color(0, 0.5, 0);
     const held = (t: number): [number, number, number, number] => [0, 0, 0.35 * t, 0.25 + 0.4 * t];
     const sides = [6, 3, 0][detail];
-    if (sides) stem(m, path, (t) => mix(0.0062, 0.003, t), [6, 2, 0][detail], sides, held, () => brown);
+    if (sides) stem(m, path, (t) => mix(0.0062, 0.003, t) * (level ? 1 : 1 + 0.35 * Math.max(0, Math.cos(t * 24)) ** 8), level ? [6, 2, 0][detail] : 18, sides, held, () => brown);
     else sheet(m, [0, 1], [-1, 1], (t, s) => path(t).add(new Vector3(s * 0.005, 0, 0)), held, () => brown);
     const pairs = [
       { t: 0.5, turn: 0.35, long: 0.25, rise: 0.4 },
@@ -249,6 +364,18 @@ export const SEEDLING: Kind = {
         const stalk = long * 0.14;
         const foot = from.clone().addScaledVector(along, stalk);
         const paint = new Color(1, which / 2, random());
+        if (!level) {
+          stem(m, (k) => from.clone().lerp(foot, k), () => 0.0024, 2, 5, () => [0, 0, 0.35 * t, 0.5], () => brown);
+          const wave = random.between(0, 6);
+          veined(m, {
+            ...oval({ long, wide: long * 0.29, full: 0.5, tip: 0.2 }), veins: 8, rows: 2, across: [0, 0.14, 0.42, 0.75, 1], sweep: 0.18,
+            place: plane(foot, along, face, { long, droop: mix(0.95, 0.5, which / 2), curl: 0.03 }),
+            lift: (u, s, side, x, y) => 0.32 * x - (0.9 * x * x) / long + 0.028 * long * (quilt((y / long - s * (0.3 - 0.12 * s)) * 9 + 9) - 0.3) * smooth(0, 0.16, s) * smooth(1, 0.75, s) + 0.02 * long * s * Math.sin(u * 14 + side + wave),
+            own: (u, s, side, _, y) => [clamp(y / long), side * s, 0.35 * t + 0.6 * Math.pow(u, 1.2), clamp(0.4 + 0.3 * u + 0.2 * s + 0.1 * which)],
+            paint,
+          });
+          continue;
+        }
         if (detail < 2) {
           const go = (k: number) => from.clone().lerp(foot, k);
           stem(m, go, () => 0.0026, 1, 3, () => [0, 0, 0.35 * t, 0.5], () => brown);
@@ -279,7 +406,7 @@ export const SEEDLING: Kind = {
   float k = (vA.x - y * (0.3 - 0.12 * y)) * 9.0;
   float soft = clamp(fwidth(k) * 1.5, 0.0, 1.0);
   float line = abs(fract(k) - 0.5);
-  float vein = smoothstep(0.09 + soft, 0.03, line) * smoothstep(1.0, 0.8, y) * (1.0 - soft);
+  vein = smoothstep(0.09 + soft, 0.03, line) * smoothstep(1.0, 0.8, y) * (1.0 - soft);
   // The leaf swells between its veins, as soft leaves do.
   float quilt = (1.0 - 2.0 * line) * (1.0 - soft);
   float patchy = noise(vLocal.xz * 30.0 + vColor.b * 20.0);
@@ -289,7 +416,11 @@ export const SEEDLING: Kind = {
   if (!gl_FrontFacing) green = mix(green, vec3(0.56, 0.68, 0.5) * (0.5 + 0.5 * shade), 0.4);
   base = mix(vec3(1.1, 0.84, 0.64) * (0.7 + 0.3 * shade), green * 1.25, leaf);
   through = mix(through, vec3(0.58, 0.7, 0.25), rib * 0.6 + vein * 0.5) * (0.9 + 0.2 * patchy);
+  vein = max(vein, rib) * leaf;
+  wax = 0.7 * leaf;
+  gone = eaten(vLocal.xz + vColor.b, y, 1.0 - vColor.g) * leaf;
   leafy *= leaf;`,
+  bitten: true,
 };
 
 /**
@@ -298,7 +429,8 @@ export const SEEDLING: Kind = {
  * a.x runs from the middle of a cap to its rim, a.y is which side of a pleat, and color says what it is: r for a cap, g for its gills.
  */
 export const MUSHROOM: Kind = {
-  geometry(detail) {
+  geometry(level) {
+    const detail = Math.max(0, level - 1) as 0 | 1 | 2;
     const m = createMould();
     const random = createRandom(23);
     const all = [
@@ -390,26 +522,32 @@ export const MUSHROOM: Kind = {
  * Only the half above ground is there, with a skirt that goes 0.1 m below.
  */
 export const ROOT: Kind = {
-  geometry(detail) {
+  geometry(level) {
+    const detail = Math.max(0, level - 1) as 0 | 1 | 2;
     const m = createMould();
     const wander = (z: number) => 0.13 * Math.sin(z * 1.9 + 0.4) + 0.05 * Math.sin(z * 4.3 + 1.2) - 0.1;
     const main = (t: number) => new Vector3(wander(t * 3.5) * smooth(0, 0.16, t), 0, t * 3.5);
     const limbs = [
-      { path: main, thick: (t: number) => mix(0.15, 0.016, Math.pow(t, 0.72)), high: (t: number) => mix(0.24, 0.022, Math.pow(t, 0.55)), rows: [20, 11, 6][detail] },
+      { path: main, thick: (t: number) => mix(0.15, 0.016, Math.pow(t, 0.72)), high: (t: number) => mix(0.24, 0.022, Math.pow(t, 0.55)), rows: level ? [20, 11, 6][detail] : 46 },
       {
         path: (t: number) => main(0.3).add(new Vector3(0.8 * t + 0.08 * Math.sin(t * 6), 0, 1.05 * t + 0.07 * Math.sin(t * 5))),
         thick: (t: number) => mix(0.068, 0.012, t),
         high: (t: number) => mix(0.085, 0.016, t),
-        rows: [9, 5, 2][detail],
+        rows: level ? [9, 5, 2][detail] : 22,
       },
       {
         path: (t: number) => main(0.56).add(new Vector3(-0.55 * t - 0.05 * Math.sin(t * 5), 0, 0.72 * t)),
         thick: (t: number) => mix(0.045, 0.009, t),
         high: (t: number) => mix(0.05, 0.012, t),
-        rows: [6, 3, 0][detail],
+        rows: level ? [6, 3, 0][detail] : 15,
       },
+      ...(level ? [] : [
+        { path: (t: number) => main(0.16).add(new Vector3(-0.5 * t - 0.06 * Math.sin(t * 7), 0, 0.5 * t + 0.05 * Math.sin(t * 9))), thick: (t: number) => mix(0.05, 0.008, t), high: (t: number) => mix(0.06, 0.01, t), rows: 14 },
+        { path: (t: number) => main(0.44).add(new Vector3(0.36 * t + 0.05 * Math.sin(t * 8), 0, 0.34 * t)), thick: (t: number) => mix(0.03, 0.006, t), high: (t: number) => mix(0.034, 0.008, t), rows: 11 },
+        { path: (t: number) => main(0.74).add(new Vector3(0.3 * t, 0, 0.42 * t + 0.03 * Math.sin(t * 9))), thick: (t: number) => mix(0.024, 0.005, t), high: (t: number) => mix(0.026, 0.007, t), rows: 10 },
+      ]),
     ];
-    const around = [[-1.35, -0.95, -0.55, -0.2, 0.2, 0.55, 0.95, 1.35], [-1.3, -0.65, 0, 0.65, 1.3], [-1.2, 0, 1.2]][detail];
+    const around = !level ? [-1.35, -1.1, -0.85, -0.6, -0.36, -0.12, 0.12, 0.36, 0.6, 0.85, 1.1, 1.35] : [[-1.35, -0.95, -0.55, -0.2, 0.2, 0.55, 0.95, 1.35], [-1.3, -0.65, 0, 0.65, 1.3], [-1.2, 0, 1.2]][detail];
     limbs.forEach(({ path, thick, high, rows }, which) => {
       if (!rows) return;
       const at = (t: number, s: number) => {
@@ -418,7 +556,7 @@ export const ROOT: Kind = {
         const side = new Vector3(-heading.z, 0, heading.x);
         const a = s * (Math.PI / 2);
         // Lumps and flutes, which run along it.
-        const lump = 1 + 0.12 * Math.sin(t * 23 + which * 2 + s) + 0.07 * Math.sin(s * 7 + t * 6);
+        const lump = 1 + 0.12 * Math.sin(t * 23 + which * 2 + s) + 0.07 * Math.sin(s * 7 + t * 6) + (level ? 0 : 0.06 * Math.sin(s * 13 - t * 11) + 0.05 * Math.sin(t * 61 + s * 3));
         // It dips and rises, and goes under at its end.
         const sunk = (0.012 + 0.03 * smooth(0.5, 1, t)) * Math.sin(t * 15 + which) * smooth(1, 0.9, t) - 0.045 * smooth(0.8, 1, t);
         const up = Math.cos(a) * high(t) * lump + sunk;

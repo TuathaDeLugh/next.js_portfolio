@@ -1,6 +1,6 @@
 import { Color, Euler, Quaternion, Vector3 } from 'three';
 import type { Kind, Planting } from '../foliage';
-import { clamp, createMould, mix, type Random, smooth } from '../kit';
+import { clamp, createMould, createRandom, mix, type Random, smooth } from '../kit';
 import { sheet, stem } from './fig';
 
 /** The whole leaf is two metres along its curve, and this much of that is stalk. */
@@ -43,24 +43,40 @@ const TEARS = [
   ],
 ];
 
+/** Wind tears a leaf more and more. These are for the finest leaf, where a narrow tear can be seen. */
+const MANY_TEARS = [
+  [0.15, 0.33, 0.42, 0.585, 0.68, 0.79, 0.9],
+  [0.24, 0.36, 0.45, 0.55, 0.69, 0.84],
+].map((all, side) => all.map((at, i) => TEARS[side].find((tear) => tear.at === at) ?? { at, gape: 0.006 + 0.006 * Math.abs(Math.sin(i * 3.1 + side)), to: 0.5 + 0.4 * Math.abs(Math.sin(i * 1.7 + side * 2)) }));
+
 /**
  * One heliconia leaf, from the foot of its stalk. Side veins leave the midrib and run to the margin, and a tear follows a vein,
  * so the blade is laid out along the veins: u is where a vein starts.
  */
 export const HELICONIA: Kind = {
-  geometry(detail) {
+  geometry(level) {
+    const detail = Math.max(0, level - 1) as 0 | 1 | 2;
     const m = createMould();
-    const sides = [5, 3, 0][detail];
+    const sides = level ? [5, 3, 0][detail] : 9;
     const held = (t: number): [number, number, number, number] => [0, 0, 0.5 * Math.pow(t * STALK, 1.2), 0.38 + 0.35 * t];
     const thick = (t: number) => mix(0.017, 0.008, t);
-    if (sides) stem(m, (t) => ribAt(t * STALK), thick, [5, 3, 0][detail], sides, held);
+    if (sides) stem(m, (t) => ribAt(t * STALK), thick, level ? [5, 3, 0][detail] : 10, sides, held);
     else sheet(m, [0, 1], [-1, 1], (t, s) => ribAt(t * STALK).add(new Vector3(-s * thick(t), 0, 0)), held);
 
-    const across = [[0, 0.28, 0.6, 0.84, 1], [0, 0.55, 1], [0, 1]][detail];
-    const rows = [26, 14, 6][detail];
+    if (!level) {
+      // The midrib is a keel under the blade.
+      const keel = (t: number) => {
+        const k = mix(STALK, 0.99, t);
+        const lean = leanAt(k);
+        return ribAt(k).add(new Vector3(0, -Math.sin(lean), Math.cos(lean)).multiplyScalar(mix(0.004, 0.001, t)));
+      };
+      stem(m, keel, (t) => mix(0.0085, 0.0016, t), 18, 6, (t) => [0, 0, clamp(0.5 * Math.pow(STALK + (1 - STALK) * t, 1.2) + 0.45 * Math.pow(t, 1.5)), 0.6]);
+    }
+    const across = level ? [[0, 0.28, 0.6, 0.84, 1], [0, 0.55, 1], [0, 1]][detail] : [0, 0.07, 0.2, 0.36, 0.52, 0.68, 0.82, 0.93, 1];
+    const rows = level ? [26, 14, 6][detail] : 84;
     for (const side of [0, 1]) {
       const way = side ? 1 : -1;
-      const tears = detail === 2 ? TEARS[side].filter((tear) => tear.to < 0.3) : TEARS[side];
+      const tears = !level ? MANY_TEARS[side] : detail === 2 ? TEARS[side].filter((tear) => tear.to < 0.3) : TEARS[side];
       const cuts = [0, ...tears.map((tear) => tear.at), 1];
       for (let i = 0; i < cuts.length - 1; i++) {
         const [from, to] = [cuts[i], cuts[i + 1]];
@@ -79,7 +95,7 @@ export const HELICONIA: Kind = {
           const w = halfWidth(t);
           const lean = leanAt(STALK + (1 - STALK) * t);
           const free = Math.max(loose(tears[i - 1]) * (1 - where), loose(tears[i]) * where);
-          const up = w * (0.5 * s - 0.6 * s * s - hang * s * s * free + lift * s * (where - 0.5) * free) + 0.006 * s * s * Math.sin(u * 31 + side * 2);
+          const up = w * (0.5 * s - 0.6 * s * s - hang * s * s * free + lift * s * (where - 0.5) * free) + 0.006 * s * s * Math.sin(u * 31 + side * 2) + (level ? 0 : (0.0036 * Math.sin(u * 132 + 2 * Math.sin(u * 17 + side)) * smooth(0.02, 0.2, s) + 0.006 * s * s * s * Math.sin(u * 57 + side * 4)) * smooth(0, 0.06, u));
           return ribAt(STALK + (1 - STALK) * t).add(new Vector3(-k * w, Math.sin(lean) * up, -Math.cos(lean) * up));
         };
         // More rows where the blade begins and ends, since the outline turns fastest there.
@@ -105,7 +121,7 @@ export const HELICONIA: Kind = {
   float k = vA.x * 58.0;
   float soft = clamp(fwidth(k) * 1.4, 0.0, 1.0);
   float line = abs(fract(k + 0.25 * noise(vec2(vA.x * 30.0, y * 2.0))) - 0.5) * 2.0;
-  float vein = mix(smoothstep(0.62, 1.0, line), 0.25, soft) * (1.0 - 0.5 * y);
+  vein = mix(smoothstep(0.62, 1.0, line), 0.25, soft) * (1.0 - 0.5 * y);
   // Broad soft ribs of light and shade between the stronger veins.
   float pleat = noise(vec2(vA.x * 26.0, vA.y * 1.4 + 7.0));
   base *= 0.84 + 0.3 * pleat;
@@ -120,9 +136,10 @@ export const HELICONIA: Kind = {
   base = mix(base, pale, rib * 0.78);
   through = mix(through, vec3(0.62, 0.72, 0.34), rib * 0.8);
   leafy *= 1.0 - 0.55 * rib;
-  vec3 look = normalize(vWorld - uEye);
-  float shine = smoothstep(0.45, 1.0, reflect(look, n).y) * shade * step(0.0, n.y);
-  base = mix(base, byHeight(uMist, vWorld.y + 6.0) * 0.95 + 0.06, shine * 0.16 * blade);`,
+  vein = max(vein * 0.55, rib) * blade;
+  wax = 0.6 * blade;
+  gone = eaten(vec2(vA.x * 1.3, vA.y * 0.17), y, step(0.6, fract(vVary.z * 9.0))) * blade;`,
+  bitten: true,
 };
 
 /** The stem of the flower head, up from a sheath, over, and then straight down. */
@@ -153,9 +170,11 @@ const GREEN = new Color('#9fb04a');
  * at the end. The bracts stand left and right, so it's best seen from +z.
  */
 export const HELICONIA_FLOWER: Kind = {
-  geometry(detail) {
+  geometry(level) {
+    const detail = Math.max(0, level - 1) as 0 | 1 | 2;
     const m = createMould();
-    const count = [11, 10, 8][detail];
+    const count = level ? [11, 10, 8][detail] : 13;
+    const random = createRandom(31);
     const START = 0.45;
     const node = (i: number) => mix(START, 0.985, Math.pow(i / (count - 1), 0.94));
     // The stem steps aside at every bract.
@@ -165,13 +184,13 @@ export const HELICONIA_FLOWER: Kind = {
       return tri * 0.012 * smooth(START, START + 0.08, t) * (1 - 0.6 * smooth(0.6, 1, t));
     };
     const path = (t: number) => hangAt(t).add(new Vector3(zig(t), 0, 0));
-    const sides = [5, 3, 0][detail];
+    const sides = level ? [5, 3, 0][detail] : 8;
     const colour = (t: number) => GREEN.clone().lerp(RED, smooth(0.24, 0.45, t));
     const held = (t: number): [number, number, number, number] => [0, 0, 0.55 * t, 0.55 + 0.25 * t];
     const radius = (t: number) => mix(0.0095, 0.004, t);
     if (sides) {
       // First the bend, and then from bract to bract.
-      stem(m, (t) => path(t * START), (t) => radius(t * START), [9, 4, 0][detail], sides, (t) => held(t * START), (t) => colour(t * START));
+      stem(m, (t) => path(t * START), (t) => radius(t * START), level ? [9, 4, 0][detail] : 16, sides, (t) => held(t * START), (t) => colour(t * START));
       const at = (t: number) => node(t * (count - 1));
       stem(m, (t) => path(at(t)), (t) => radius(at(t)), [count - 1, 5, 0][detail], sides, (t) => held(at(t)), (t) => colour(at(t)));
     }
@@ -202,8 +221,16 @@ export const HELICONIA_FLOWER: Kind = {
           .addScaledVector(down, long * keel + depth * (r * 1.05 - 0.2))
           .addScaledVector(flat, Math.sign(s) * plump * Math.sin(Math.PI * Math.min(1, r * 0.82)) * (1 - u) * (1 + 1.2 * u));
       };
-      const rows = [[0, 0.13, 0.36, 0.66, 1], [0, 0.16, 0.5, 1], [0, 0.3, 1]][detail];
-      const across = detail === 0 ? [-1, -0.45, 0, 0.45, 1] : detail === 1 ? [-1, 0, 1] : [-1, 1];
+      const rows = level ? [[0, 0.13, 0.36, 0.66, 1], [0, 0.16, 0.5, 1], [0, 0.3, 1]][detail] : [0, 0.06, 0.14, 0.26, 0.4, 0.55, 0.7, 0.85, 1];
+      // The little green and yellow flowers that the claw holds.
+      if (!level && i < count - 2)
+        for (const f of [0.18, 0.3, 0.42]) {
+          const foot = at(f, 0).addScaledVector(down, deep * 0.55);
+          const go = out.clone().multiplyScalar(0.55).addScaledVector(down, 1).normalize();
+          const size = deep * random.between(0.9, 1.3);
+          stem(m, (t) => foot.clone().addScaledVector(go, size * t), (t) => 0.0034 * Math.sin(Math.PI * (0.3 + 0.7 * t)), 3, 5, () => [0, 0, 0.55 * t, 0.8], (t) => YELLOW.clone().lerp(GREEN, 1 - t));
+        }
+      const across = !level ? [-1, -0.8, -0.55, -0.28, 0, 0.28, 0.55, 0.8, 1] : detail === 0 ? [-1, -0.45, 0, 0.45, 1] : detail === 1 ? [-1, 0, 1] : [-1, 1];
       const young = smooth(0.55, 1, k);
       const paint = (u: number, s: number) => {
         const c = DEEP.clone().lerp(RED, smooth(0, 0.3, u) * 0.7 + 0.3 * Math.abs(s));
@@ -257,6 +284,7 @@ export function heliconia(
       size: size * mix(1.06, 0.76, k) * random.between(0.92, 1.08),
       hue: clamp(hue + random.between(-0.3, 0.3), -1, 1),
       value: clamp(value * random.between(0.88, 1.1), 0.7, 1.3),
+      age: clamp(0.1 + 0.9 * k),
     };
   });
   return {

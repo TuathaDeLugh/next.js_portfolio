@@ -1,6 +1,7 @@
 import { Color, Matrix4, Quaternion, Vector3 } from 'three';
 import type { Kind, Planting } from '../foliage';
 import { clamp, createMould, createRandom, mix, type Mould, type Random, smooth } from '../kit';
+import { oval, plane, swell, veined } from './leafwork';
 
 type Own = [number, number, number, number];
 
@@ -124,12 +125,70 @@ const LEAF_ROWS = [
 /** Where the twig is, t of the way along. It wanders a little at every leaf, and hangs towards its end. */
 const along = (t: number) => new Vector3(0.018 * Math.sin(t * 9) * (1 - t * 0.4), 0.58 * t, 0.05 * Math.sin(t * 2.6) - 0.1 * t * t);
 
+/** The same twig for a good graphics card: every leaf is round at its edge, and stands up between its veins, and there are figs where the leaves begin. */
+function fineFig() {
+  const m = createMould();
+  const random = createRandom(41);
+  const bark = new Color(0, 0, 0);
+  const side = (from: number, way: number, long: number) => (t: number) =>
+    along(from).add(new Vector3(way * long * 0.72 * t, long * (0.66 * t + 0.1 * t * t), 0.03 * Math.sin(t * 2.5) - 0.07 * t * t));
+  const twigs = [
+    { path: along, leaves: [0.27, 0.43, 0.57, 0.7, 0.81, 0.91, 1], size: 0.2 },
+    { path: side(0.2, -1, 0.27), leaves: [0.4, 0.62, 0.82, 1], size: 0.165 },
+    { path: side(0.38, 1, 0.22), leaves: [0.5, 0.78, 1], size: 0.16 },
+  ];
+  twigs.forEach(({ path, leaves, size }, which) => {
+    stem(m, path, (t) => (which ? mix(0.0042, 0.0019, t) : mix(0.0074, 0.0026, t)) * (1 + 0.16 * Math.sin(t * 44)), which ? 6 : 12, 5, (t) => [0, 0, which ? 0.3 + 0.2 * t : 0.45 * t, 0.35 + 0.3 * t], () => bark);
+    leaves.forEach((t, i) => {
+      const last = i === leaves.length - 1;
+      const heading = path(Math.min(1, t)).sub(path(t - 0.08)).normalize();
+      const across = new Vector3().crossVectors(heading, new Vector3(0, 0, 1)).normalize();
+      const way = (i + which) % 2 ? 1 : -1;
+      const spread = last ? random.between(-0.2, 0.2) : way * random.between(0.8, 1.2);
+      const to = heading.clone().multiplyScalar(Math.cos(spread)).addScaledVector(across, Math.sin(spread));
+      to.z += last ? random.between(-0.15, 0.2) : random.between(-0.75, 0.05);
+      const face = new Vector3(random.between(-0.3, 0.3) + way * 0.12, random.between(-0.15, 0.35), 1);
+      const young = smooth(0.7, 1, t) * (last ? 1 : 0.55);
+      const long = size * random.between(0.86, 1.14) * (last ? 0.78 : 1) * (t < 0.35 ? 0.9 : 1);
+      const from = path(t);
+      const foot = from.clone().addScaledVector(to, long * 0.17).add(new Vector3(0, 0, -0.01 * long));
+      const start = 0.3 + 0.3 * t;
+      const tone = random();
+      stem(m, (k) => from.clone().lerp(foot, k), (k) => mix(0.0019, 0.0014, k), 1, 4, () => [0, 0, start, 0.5], () => new Color(0, 0.25 + 0.3 * young, tone));
+      const shape = oval({ long, wide: long * (last ? 0.2 : 0.235) * random.between(0.92, 1.08), full: 0.45, tip: 0.2 });
+      const wave = random.between(0, 6);
+      veined(m, {
+        ...shape,
+        veins: 6,
+        rows: 2,
+        across: [0, 0.3, 0.72, 1],
+        sweep: 0.16,
+        place: plane(foot, to, face, { long, droop: random.between(0.12, 0.4), curl: random.between(0, 0.08) }),
+        lift: (u, s, e, x) => x * 0.3 - (x * x * 0.8) / long + 0.02 * long * (swell(u * 6) - 0.4) * smooth(0, 0.2, s) * smooth(1, 0.7, s) + 0.012 * long * s * Math.sin(u * 11 + e + wave),
+        own: (u, s, e, _, y) => [clamp(y / long), s * e, start + (0.95 - start) * u, clamp(0.44 + 0.3 * u + 0.22 * s + 0.14 * t - (which ? 0.05 : 0))],
+        // The leaf's own number, with its age in whole steps in front of it.
+        tone: 1 + Math.round(young * 4) + tone * 0.98,
+      });
+    });
+  });
+  // Small round figs sit in pairs, ripe ones red.
+  for (const [t, way, ripe] of [[0.35, 1, 1], [0.35, -1, 0.6], [0.5, 1, 0.1], [0.64, -1, 0.3]] as const) {
+    const at = along(t).add(new Vector3(way * 0.0115, 0.004, 0.008));
+    stem(m, (k) => at.clone().add(new Vector3(0, mix(-0.0105, 0.0115, k), 0)), (k) => 0.0112 * Math.sqrt(Math.max(0.02, 1 - (2 * k - 1) ** 2)), [0, 0.12, 0.35, 0.65, 0.88, 1], 7, () => [0, 0, 0.45 * t, 0.7], () => new Color(0.25, ripe, 0));
+  }
+  const from = along(1);
+  stem(m, (t) => from.clone().add(new Vector3(0.006 * t, 0.05 * t, 0.004)), (t) => 0.0046 * Math.sin(Math.PI * (0.25 + 0.75 * t)), 4, 5, () => [0, 0, 0.5, 0.9], () => new Color(0, 1, 0));
+  return m.build();
+}
+
 /**
  * A twig of a wild fig, as long as a forearm. It grows along +y and its leaves turn their upper sides to +z, so +z belongs upwards.
  * color.r is 1 for a leaf and 0 for the twig, and color.g is how young it is.
  */
 export const FIG: Kind = {
-  geometry(detail) {
+  geometry(level) {
+    if (!level) return fineFig();
+    const detail = (level - 1) as 0 | 1 | 2;
     const m = createMould();
     const random = createRandom(41);
     const bark = new Color(0, 0, 0);
@@ -201,23 +260,28 @@ export const FIG: Kind = {
   colours: { lit: '#5f9350', shade: '#2c5c4c', through: '#a9cc4c' },
   leafy: 0.85,
   paint: /* glsl */ `
-  float y = abs(vA.y), leaf = step(0.5, vColor.r);
+  // The finest leaf counts its veins in vColor.r, and keeps its age and its number in vColor.b, which is then 1 or more.
+  float y = abs(vA.y), veined_ = step(0.999, vColor.b), leaf = max(step(0.5, vColor.r), veined_), fruit = step(0.2, vColor.r) * (1.0 - leaf);
+  float young = mix(vColor.g, (floor(vColor.b) - 1.0) * 0.25, veined_), number = fract(vColor.b);
   float rib = smoothstep(0.085, 0.03, y) * smoothstep(1.0, 0.7, vA.x);
-  float k = (vA.x - y * (0.2 + 0.05 * y)) * 11.0;
+  float k = mix((vA.x - y * (0.2 + 0.05 * y)) * 11.0, vColor.r + 0.5, veined_);
   float fine = clamp(fwidth(k) * 1.5, 0.05, 1.0);
-  float vein = smoothstep(0.1 + fine, 0.06, abs(fract(k) - 0.5)) * smoothstep(0.95, 0.72, y) * (1.0 - fine);
-  float patchy = noise(vLocal.xy * 38.0 + vColor.b * 40.0);
-  vec3 leafy3 = base * (0.9 + 0.2 * patchy) * (0.86 + 0.28 * vColor.b);
+  vein = smoothstep(0.1 + fine, 0.06, abs(fract(k) - 0.5)) * smoothstep(0.95, 0.72, y) * (1.0 - fine);
+  float patchy = noise(vLocal.xy * 38.0 + number * 40.0);
+  vec3 leafy3 = base * (0.9 + 0.2 * patchy) * (0.86 + 0.28 * number);
   // New leaves are paler and a little bronze.
-  leafy3 = mix(leafy3, vec3(0.66, 0.7, 0.36) * (0.55 + 0.45 * shade), vColor.g * 0.5);
+  leafy3 = mix(leafy3, vec3(0.66, 0.7, 0.36) * (0.55 + 0.45 * shade), young * 0.5);
   leafy3 = mix(leafy3, vec3(0.74, 0.79, 0.5) * (0.5 + 0.5 * shade), rib * 0.75 + vein * 0.26);
   if (!gl_FrontFacing) leafy3 = mix(leafy3, vec3(0.5, 0.62, 0.45) * (0.5 + 0.5 * shade), 0.45);
   through = mix(through, vec3(0.5, 0.66, 0.2), rib * 0.6 + vein * 0.4) * (0.92 + 0.16 * patchy);
+  // Here and there one goes yellow before the rest, with brown spots.
+  float ill = step(0.9, fract(number * 7.0 + vVary.z * 3.0)) * veined_;
+  leafy3 = mix(leafy3, vec3(0.72, 0.62, 0.28) * (0.5 + 0.5 * shade), ill * smoothstep(0.35, 0.7, patchy + 0.3 * y) * 0.8);
   // Leathery leaves shine: they give back a little of the sky.
-  vec3 look = normalize(vWorld - uEye);
-  float shine = smoothstep(0.35, 0.95, reflect(look, n).y) * (0.5 + 0.5 * shade) * step(0.0, n.y);
-  leafy3 = mix(leafy3, byHeight(uMist, vWorld.y + 6.0) * 0.95 + 0.08, shine * 0.26 * leaf);
+  wax = 0.8 * leaf;
+  vein = max(vein, rib) * leaf;
   vec3 twig = mix(mix(vec3(0.58, 0.49, 0.4), vec3(0.76, 0.68, 0.54), noise(vLocal.xy * vec2(260.0, 60.0))), vec3(0.86, 0.46, 0.34), vColor.g);
+  twig = mix(twig, mix(vec3(0.62, 0.7, 0.34), vec3(0.72, 0.24, 0.2), vColor.g) * (0.9 + 0.3 * step(0.72, noise(vLocal.xz * 420.0))), fruit);
   base = mix(twig * (0.6 + 0.4 * shade), leafy3, leaf);
   leafy *= leaf;`,
 };
@@ -239,6 +303,7 @@ export function fig(random: Random, { at, along: to, size = 1, twigs = 1, hue = 
       size: size * random.between(0.85, 1.12) * (1 - 0.15 * Math.abs(fan)),
       hue: clamp(hue + random.between(-0.25, 0.25), -1, 1),
       value: clamp(value * random.between(0.9, 1.1), 0.7, 1.3),
+      age: random.between(0.2, 0.92),
     };
   });
 }

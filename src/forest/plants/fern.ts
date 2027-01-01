@@ -1,6 +1,7 @@
-import { type BufferGeometry, Color, Euler, Quaternion } from 'three';
+import { type BufferGeometry, Color, Euler, Quaternion, Vector3 } from 'three';
 import type { Kind, Planting } from '../foliage';
 import { clamp, createMould, createRandom, mix, type Mould, type Random, smooth } from '../kit';
+import type { Stem } from './wood';
 
 export type V3 = [number, number, number];
 
@@ -106,7 +107,9 @@ const bowOfFern = createBow([0, 0, 0], 1, (t) => 0.06 + 1.5 * Math.pow(t, 1.45))
 
 /** One frond, a metre along its stalk, like a tree fern's (Cyathea): every leaflet is a small feather itself. */
 export const FERN: Kind = {
-  geometry(detail) {
+  geometry(level) {
+    if (!level) return fineFrond();
+    const detail = (level - 1) as 0 | 1 | 2;
     const m = createMould();
     const random = createRandom(41);
     const pairs = [21, 21, 17][detail];
@@ -170,14 +173,72 @@ export const FERN: Kind = {
   base = mix(base, vec3(0.62, 0.7, 0.3), 0.28 * smoothstep(0.72, 1.0, vA.x));
   base *= 0.93 + 0.14 * noise(vLocal.yx * 26.0);
   through *= 0.82 + 0.3 * abs(vColor.x);
+  vein = costa * 0.8;
+  wax = 0.22 * (1.0 - stem);
+  // The tips of old leaflets go brown first.
+  base = mix(base, vec3(0.56, 0.4, 0.2), smoothstep(0.9, 1.06, vColor.y + 0.3 * smoothstep(0.55, 1.0, vVary.w) * noise(vec2(vA.x * 40.0, vVary.z * 30.0))) * 0.7 * (1.0 - stem));
   vec3 bark = mix(vec3(0.42, 0.29, 0.2), vec3(0.55, 0.58, 0.3), smoothstep(0.06, 0.5, vA.x));
   base = mix(base, bark, stem);
   leafy *= 1.0 - stem;`,
 };
 
+/** The same frond for a good graphics card, where every leaflet is a feather of some thirty small folded blades. */
+function fineFrond() {
+  const m = createMould();
+  const random = createRandom(41);
+  const freely = (t: number) => 0.5 * Math.pow(t, 1.3);
+  stalk(m, bowOfFern, { rings: 16, sides: 6, to: 0.985, thick: (t) => mix(0.0088, 0.0012, Math.pow(t, 0.7)), own: (t) => [t, 0, freely(t), 0.22 + 0.6 * smooth(0, 0.5, t)] });
+  const pairs = 22;
+  for (let i = 0; i < pairs; i++)
+    for (const side of [-1, 1]) {
+      const k = 1 - Math.pow(1 - (i + 0.25 + side * 0.1 + (random() - 0.5) * 0.3) / pairs, 1.32);
+      const t = mix(BARE, 0.985, clamp(k));
+      const long = 0.25 * (0.42 + 0.58 * smooth(-0.02, 0.3, k)) * Math.pow(1 - k, 0.72) * random.between(0.88, 1.08) + 0.008;
+      const broad = mix(0.155, 0.235, k) * long + 0.004;
+      const angle = mix(1.5, 0.8, Math.pow(k, 1.1)) + (random() - 0.5) * 0.14;
+      const [droop, lift, curl] = [random.between(0.12, 0.42), random.between(0.02, 0.2), random.between(-0.1, 0.16)];
+      const [T, N, root] = [bowOfFern.along(t), bowOfFern.up(t), bowOfFern.at(t)];
+      const out: V3 = move([0, 0, 0], [SIDE, side * Math.sin(angle)], [T, Math.cos(angle)]);
+      const on: V3 = move([0, 0, 0], [SIDE, -side * Math.cos(angle)], [T, Math.sin(angle)]);
+      const spot = (s: number, w: number, h = 0) => move(root, [out, s * long * (1 - 0.06 * s)], [on, w + curl * s * s * long], [N, (lift * s - droop * s * s) * long + h]);
+      const corner = (s: number, w: number, edge: number, h = 0) =>
+        m.corner(spot(s, w, h), N, new Color().setRGB(edge, s, 0), [t, side * s, clamp(freely(t) + 0.12 * s), clamp(0.26 + 0.34 * smooth(0, 0.6, s) + 0.34 * Math.abs(edge) + 0.12 * t)]);
+      // The little rib of the leaflet stands proud of its blades.
+      const ribs = 6;
+      for (let j = 0; j < ribs; j++) {
+        const [a, b] = [j / ribs, (j + 1) / ribs];
+        const w = (s: number) => 0.0011 * (1.15 - s);
+        m.face(corner(a, -w(a), 0, 0.0008), corner(a, w(a), 0, 0.0008), corner(b, w(b), 0, 0.0008), corner(b, -w(b), 0, 0.0008));
+      }
+      const teeth = Math.max(2, Math.round(long * 42));
+      for (let j = 0; j < teeth; j++)
+        for (const e of [-1, 1]) {
+          const s = (j + 0.35 + (e > 0 ? 0.3 : 0)) / (teeth + 0.4);
+          const wide = (0.62 / teeth) * (1.05 - 0.35 * s);
+          const reach = broad * (0.72 + 0.42 * smooth(0, 0.2, s)) * Math.pow(1.03 - s, 0.66) * random.between(0.9, 1.1);
+          // A blunt blade, folded down along its own middle and leaning to the tip.
+          const lean = 0.42 * reach / long;
+          const hang = -reach * random.between(0.12, 0.42);
+          const foot = corner(s - wide * 0.75, 0, 0);
+          const other = corner(s + wide * 0.75, 0, 0);
+          const [low, high] = [corner(s - wide * 0.9 + lean * 0.5, e * reach * 0.55, e * 0.6, hang * 0.35 - 0.0012), corner(s + wide * 0.9 + lean * 0.5, e * reach * 0.55, e * 0.6, hang * 0.35 - 0.0012)];
+          const mid = corner(s + lean * 0.5, e * reach * 0.6, e * 0.5, hang * 0.35 + 0.0014);
+          const tip = corner(Math.min(1, s + lean * 1.15), e * reach, e, hang);
+          m.face(foot, mid, low);
+          m.face(foot, other, mid);
+          m.face(other, high, mid);
+          m.face(low, mid, tip);
+          m.face(mid, high, tip);
+        }
+      m.face(corner(0.93, -broad * 0.12, -0.5), corner(1.03, 0, 0), corner(0.93, broad * 0.12, 0.5));
+    }
+  return settle(m, 0.35);
+}
+
 /** A young frond that's still rolled up like a bishop's staff. It rolls towards -z, the middle of its crown, as the real ones do. */
 export const CROZIER: Kind = {
-  geometry(detail) {
+  geometry(level) {
+    const detail = Math.max(0, level - 1) as 0 | 1 | 2;
     const m = createMould();
     const random = createRandom(7);
     const turns: number[] = [0];
@@ -192,9 +253,9 @@ export const CROZIER: Kind = {
     const own = (t: number): [number, number, number, number] => [t, 0, 0.5 * smooth(0, 0.6, t), 0.3 + 0.6 * smooth(0, 0.5, t)];
     // Most of the rings go where it rolls.
     stalk(m, bow, { to: 0.46, rings: [5, 3, 1][detail], sides: [5, 3, 3][detail], thick, own });
-    stalk(m, bow, { from: 0.46, rings: [32, 17, 8][detail], sides: [5, 3, 3][detail], thick, own });
+    stalk(m, bow, { from: 0.46, rings: level ? [32, 17, 8][detail] : 56, sides: level ? [5, 3, 3][detail] : 8, thick, own });
     // Each side of the roll carries the leaflets, tucked in as small green knuckles.
-    const knuckles = [15, 8, 0][detail];
+    const knuckles = level ? [15, 8, 0][detail] : 26;
     for (let i = 0; i < knuckles; i++)
       for (const side of [-1, 1]) {
         const t = mix(0.5, 0.95, (i + random() * 0.3) / knuckles);
@@ -250,6 +311,33 @@ export function rosette(random: Random, { at, count, size, rise }: Crown): Plant
       size: size * grown,
       hue: clamp(mix(0.55, -0.35, smooth(0, 0.7, age)) + (random() - 0.5) * 0.3 + (age > 0.92 ? 0.5 : 0), -1, 1),
       value: clamp(mix(1.12, 0.88, age) + (random() - 0.5) * 0.14, 0.7, 1.3),
+      age: clamp(0.1 + 0.9 * age),
     };
   });
+}
+
+/** A tree fern (Cyathea): a trunk of matted roots with the feet of its old fronds on it, a wide crown, a few young ones still rolled up, and some dead ones that hang down against the trunk. */
+export function treeFern(random: Random, { foot, high, size, count = 13, lean = 0.12 }: { foot: Vector3; high: number; size: number; count?: number; lean?: number }): { trunk: Stem[]; fronds: Planting[]; rolled: Planting[] } {
+  const way = random() * Math.PI * 2;
+  const at = (t: number) => new Vector3(foot.x + Math.sin(way) * lean * high * t * t, foot.y + high * t, foot.z + Math.cos(way) * lean * high * t * t);
+  const top = at(1);
+  const list = [top.x, top.y, top.z] as const;
+  const radius = 0.045 * size;
+  const stubs = Array.from({ length: Math.min(40, Math.round(high * 9)) }, (_, i): Stem => {
+    // What's left of each old frond: a short dark peg that points up and out.
+    const t = 1 - (i + 0.4) / (high * 9.5);
+    const yaw = i * 2.39996;
+    const p = at(t);
+    const out = new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    return { path: [p.clone().addScaledVector(out, radius * 0.7), p.clone().addScaledVector(out, radius * 1.5).add(new Vector3(0, 0.05 * size, 0)), p.clone().addScaledVector(out, radius * 1.9).add(new Vector3(0, 0.1 * size, 0))], from: 0.011 * size, to: 0.006 * size, sort: 'fibre', pieces: 1, sides: 5, open: 0.5 };
+  });
+  return {
+    trunk: [{ path: [0, 0.25, 0.5, 0.75, 1].map((t) => at(t).add(new Vector3(0, t ? 0 : -0.15, 0))), from: radius * 1.5, to: radius, sort: 'fibre', pieces: 4, sides: 10, open: 0.55 }, ...stubs],
+    fronds: [
+      ...rosette(random, { at: list, count, size, rise: 0.25 }),
+      // Dead ones, folded down.
+      ...Array.from({ length: 3 }, (_, i): Planting => ({ at: list, turn: new Quaternion().setFromEuler(new Euler(random.between(2.3, 2.6), way + i * 2.1, random.between(-0.3, 0.3), 'YXZ')), size: size * 0.7, hue: 0.9, value: 0.78, age: 1 })),
+    ],
+    rolled: rosette(random, { at: list, count: 4, size: size * 0.55, rise: 0.95 }),
+  };
 }
