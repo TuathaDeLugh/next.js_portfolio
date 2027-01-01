@@ -66,17 +66,17 @@ try {
 
   if (parts.includes('look')) {
     // ---- every part ----
-    for (const part of ['projects', 'earlier', 'jobs', 'me', 'home', 'about', 'words', 'messages', 'history']) {
+    for (const part of ['', 'projects', 'earlier', 'jobs', 'me', 'home', 'about', 'words', 'messages', 'history']) {
       await go(part);
-      if (folder) await page.shot(`${folder}/${part}.jpg`);
+      if (folder) await page.shot(`${folder}/${part || 'overview'}.jpg`);
       await page.cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 640, deviceScaleFactor: 1, mobile: true });
       await page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
       await sleep(120);
       const over = await page.evaluate(() => document.documentElement.scrollWidth - 320);
-      say(over <= 0, `${part} fits on 320 pixels`, over);
-      if (folder && part === 'projects') await page.shot(`${folder}/${part}-narrow.jpg`);
+      say(over <= 0, `${part || 'overview'} fits on 320 pixels`, over);
+      if (folder && (part === 'projects' || !part)) await page.shot(`${folder}/${part || 'overview'}-narrow.jpg`);
       const nameless = await page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>('input:not([type=hidden], [type=file]), textarea')].filter((i) => !i.labels?.length).length);
-      say(!nameless, `every field of ${part} has a label`, nameless);
+      say(!nameless, `every field of ${part || 'overview'} has a label`, nameless);
       await page.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     }
   }
@@ -95,13 +95,35 @@ try {
     say((await page.evaluate(() => document.activeElement?.id)) === `${at}.tagline`, 'the first mistake has the focus', await page.evaluate(() => document.activeElement?.id));
     if (folder) await page.shot(`${folder}/mistakes.jpg`);
     await type(`${at}.tagline`, 'Made by a check');
+    say(!(await page.evaluate((id: string) => document.getElementById(`${id}-wrong`), `${at}.tagline`)), 'a mistake goes as soon as it’s put right');
     await type(`${at}.brief`, 'It shows that a project can be added.');
     await type(`${at}.alt`, 'A plain picture');
     const input = (await page.cdp('Runtime.evaluate', { expression: `document.getElementById('${at}.shot').parentElement.querySelector('input[type=file]')` })).result.objectId;
     await page.cdp('DOM.setFileInputFiles', { files: [`${process.cwd().replaceAll('\\', '/')}/src/content/images/relayflow.webp`], objectId: input });
     say(await page.until((id: string) => document.getElementById(id)?.parentElement?.parentElement?.querySelector('img')?.complete, 8000, `${at}.shot`), 'its picture is uploaded');
     // First in the list, so that everything else moves along.
-    for (let i = 0; i < count; i++) await press('Move A Test Project up');
+    // Deleting asks first.
+    const rows = () => page.evaluate(() => document.querySelectorAll('#projects > ol > li').length);
+    const popup = () => page.until(() => Boolean(document.querySelector('dialog[open]')), 3000);
+    await press('Delete A Test Project');
+    say(await popup(), 'deleting asks first');
+    await sleep(350);
+    if (folder) await page.shot(`${folder}/popup.jpg`);
+    say((await page.evaluate(() => document.activeElement?.textContent)) === 'Keep it as it is', 'the safe answer has the focus');
+    await page.key('Escape');
+    await sleep(300);
+    say((await rows()) === count + 1, 'Escape keeps it');
+    await press('Delete Blog Forge');
+    await popup();
+    await press('Delete', 'dialog');
+    await sleep(300);
+    say((await rows()) === count, 'yes deletes it', await rows());
+    await press('Undo changes');
+    await popup();
+    await press('Keep it as it is', 'dialog');
+    await sleep(200);
+    say((await rows()) === count, 'undoing everything asks too');
+    for (let i = 0; i < count - 1; i++) await press('Move A Test Project up');
     const saved = await save();
     say(saved.startsWith('Saved'), 'it’s saved', saved);
     if (folder) await page.shot(`${folder}/saved.jpg`);
@@ -125,7 +147,7 @@ try {
     say(await visitor.until(() => document.documentElement.dataset.forest === 'on' && !document.querySelector('.sprouting'), 40000), 'the forest still grows');
     await sleep(1500);
     const leaves = await visitor.evaluate(() => document.querySelectorAll('.leaf[data-slot]').length);
-    say(leaves === count + 1, 'it has a leaf for each project', leaves);
+    say(leaves === count, 'it has a leaf for each project', leaves);
     if (folder) await visitor.shot(`${folder}/forest-first.jpg`);
     await visitor.evaluate(() => document.querySelector<HTMLElement>('a[href="/contact"]')!.click());
     await visitor.until(() => location.pathname === '/contact' && !document.documentElement.dataset.flight, 9000);
@@ -178,13 +200,16 @@ try {
     await press('Mark as read');
     say(await page.until(() => !document.querySelector('nav b') && document.body.innerText.includes('Mark as new')), 'it can be marked as read');
     await press('Delete');
-    await press('Delete it for good');
+    await popup();
+    await press('Delete it for good', 'dialog');
     say(await page.until(() => document.body.innerText.includes('No messages yet.')), 'it can be deleted');
 
     // ---- going back ----
     await go('history');
     if (folder) await page.shot(`${folder}/versions.jpg`);
     await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('main li button')].at(-1)!.click());
+    await popup();
+    await press('Go back', 'dialog');
     say(await page.until(() => location.search.includes('done')), 'it goes back to what the code says');
     say(!(await fetched('/work')).includes('a-test-project'), 'and the site follows');
     say((await fetch(`${site}/work/a-test-project`)).status === 404, 'the page of the project is gone');

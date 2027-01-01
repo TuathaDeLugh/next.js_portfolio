@@ -68,6 +68,7 @@ On 1 January 2027 the owner asked for a **high-detail, over-engineered 3D world*
 ### The admin page
 Added on 1 January 2027, when the owner asked for it back. README.md says how to use it. MongoDB and an inbox were the owner's choice, and `mongodb` is the only new package.
 - `scripts/admin.ts` passes: sign-in, all parts at 320 px, adding a project with a picture, a new name, a refused address, the forest with six leaves, a visitor from before the save, the inbox, going back, and saving while signed out. It ran on a local database made for it.
+- The owner found the first version too bland. It now has an overview, icons, the still pictures of the forest behind the menu, titles and sign-in page, and thumbnails in the lists. Anything that deletes or replaces something asks first, in a popup (`src/admin/Sure.tsx`).
 - The shaft stays clear with 1, 2, 5 and 8 projects. Only six were looked at in pictures.
 - With the database down, pages that were already made stay up. `/admin` and uploads answer 500.
 - The owner still has to run `npm run password`, and add `MONGO_URI` and `ADMIN_PASSWORD_HASH` to the host. Nothing was ever saved in the owner's real database.
