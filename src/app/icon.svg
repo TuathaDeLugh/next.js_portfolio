@@ -1,5 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#24382e"/>
-  <path d="M15 13h11v23c0 5.200 2 7.600 6 7.600s6-2.400 6-7.600V13h11v22.500C49 46.400 42.900 52.500 32 52.500S15 46.400 15 35.500z" fill="#f6ecd6"/>
-  <circle cx="32" cy="20" r="4.600" fill="#d9482f"/>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fdf1d3"/><stop offset="1" stop-color="#f4c992"/></linearGradient>
+    <linearGradient id="bill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffc53d"/><stop offset=".45" stop-color="#f58220"/><stop offset="1" stop-color="#d63c1d"/></linearGradient>
+    <clipPath id="tile"><rect width="64" height="64" rx="15"/></clipPath>
+    <clipPath id="beak"><path d="M31 13c15-5 31 3 31 23 0 5-1.500 9-3.500 12-1.500-8-6.500-13-14.500-14-6 0-10-1-13-4-4-5-5-14 0-17z"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <path d="M0 0h64v64H0z" fill="url(#sky)"/>
+    <path d="M-2 66V34C-2 16 8 6 21 6c12 0 19 8 19 20 0 9-3 14-3 22 0 7 2 12 5 18z" fill="#16201b"/>
+    <path d="M17 29c6-5 17-5 21 0 2 4-1 9-2 15-1 5-5 8-9 6-8-4-13-14-10-21z" fill="#fff8e8"/>
+    <g clip-path="url(#beak)">
+      <path d="M26 8h38v42H26z" fill="url(#bill)"/>
+      <path d="M64 27c-7 1-11 5-12 12l4 12h8z" fill="#16201b"/>
+      <path d="M30 24c9 1 16 2 24 8" fill="none" stroke="#9c2f14" stroke-width="1.800" stroke-linecap="round"/>
+    </g>
+    <circle cx="23" cy="21" r="6.400" fill="#3f9fd0"/>
+    <circle cx="23" cy="21" r="3.400" fill="#0f1612"/>
+    <circle cx="24.300" cy="19.600" r="1.200" fill="#fff"/>
+  </g>
 </svg>
