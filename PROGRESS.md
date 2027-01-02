@@ -81,7 +81,7 @@ Added on 1 January 2027, when the owner asked for it back. README.md says how to
 
 ### Leaves open every time
 On 2 January 2027 the owner asked for the leaf to open at each visit, not once a tab, and for it to stop going through the tree behind it.
-- A leaf rolls up behind whoever moves on, and opens again when they come back. From `/work` into the same project it stays open. With Motion off it's simply open.
+- A leaf rolls up behind whoever moves on, and opens again when they come back. From `/work` into the same project it stays open. The end of a project page opens the next project's leaf, which stays open on the way there. With Motion off it's simply open.
 - The tree through the first leaf was the jaguar's, 31 m tall. It now leans out of the shaft. A tree fern, the frogs' stalks and two branches had the same fault at other leaves.
 - Tested with 1, 2, 5, 6 and 8 projects, and looked at with 5 at 1440 px on the dev server. From 6 projects the animals in the corners move up. Frame rates, `npm run walk` and new stills weren't done after this.
 

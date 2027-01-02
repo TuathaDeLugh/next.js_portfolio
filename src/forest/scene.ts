@@ -383,7 +383,10 @@ export async function createWorld(options: Options) {
     PROJECTS.forEach(({ id }, i) => {
       const leaf = garden.leaves[i];
       if (!leaf) return;
-      const here = (place.id === 'work' && Math.abs((page?.route ?? toStop) - i) < 0.42) || (place.id === `work/${id}` && (page?.route ?? 0) < 0.5);
+      const route = page?.route ?? toStop;
+      // The end of a project's page looks out on the next project's leaf.
+      const before = i > 0 && place.id === `work/${PROJECTS[i - 1].id}`;
+      const here = (place.id === 'work' && Math.abs(route - i) < 0.42) || (place.id === `work/${id}` && route < 0.5) || (before && route > 1.6);
       const landing = !flight || flight.time / flight.seconds > 0.5;
       if (here && landing) void picture(i);
       // On the way to a leaf that's already open, it stays open.
@@ -396,7 +399,7 @@ export async function createWorld(options: Options) {
       const ink = textures[i] && openness[i] > 0.55 ? 1 : 0;
       inks[i] = dt ? clamp(inks[i] + (ink ? dt / 0.55 : -dt)) : ink;
       leaf.picture(inks[i]);
-      if (place.id === 'work' && Math.abs((page?.route ?? toStop) - i) < 1.5) void picture(i);
+      if ((place.id === 'work' && Math.abs(route - i) < 1.5) || (before && route > 0.5)) void picture(i);
     });
   }
 
