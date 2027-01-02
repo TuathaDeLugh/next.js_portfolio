@@ -222,7 +222,9 @@ const layHomes = (): Home[] => [
   home('ants', lowYaw(), 8.3, 2.9, 3.1, -0.25),
   ...LEAVES.map(layCorner),
 ];
-const layCorner = (leaf: LeafAt, i: number) => home(CORNERS[i % CORNERS.length], leaf.yaw - 0.6, 8.2, 2.7, leaf.y - (CORNERS[i % CORNERS.length] === 'morphos' ? -0.1 : 0.5), -0.3);
+/** The next leaf opens right below a corner. With many projects they come close together, and then whoever lives there moves up. */
+const upBy = () => (LEAVES.length > 1 ? Math.min(2, Math.max(0, 4.25 - (LEAVES[0].y - LEAVES[1].y))) : 0);
+const layCorner = (leaf: LeafAt, i: number) => home(CORNERS[i % CORNERS.length], leaf.yaw - 0.6, 8.2, 2.7, leaf.y + upBy() - (CORNERS[i % CORNERS.length] === 'morphos' ? -0.1 : 0.5), -0.3);
 /** Who lives in a project's corner. */
 export const cornerHome = (i: number) => HOMES[HOMES.length - LEAVES.length + i];
 

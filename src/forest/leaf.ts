@@ -120,6 +120,50 @@ export function poseOf(o: Outline, q: number, t: number, open: number): [number,
   return [at.middle[0] + at.along[0] * x + at.across[0] * a, at.middle[1] + at.along[1] * x + at.across[1] * a - 0.4 * f, at.middle[2] + z];
 }
 
+/** The four corners of the curve that the stalk follows. It bends so that it always meets the blade. */
+export function stalkOf(o: Outline, open: number): [number, number, number][] {
+  const foot = poseOf(o, 0, 0, open);
+  const ahead = poseOf(o, 0.02, 0, open).map((n, i) => n - foot[i]);
+  const long = Math.hypot(...ahead) || 1;
+  return [[o.way * PLANT.x, PLANT.y, PLANT.z], [o.way * (PLANT.x + 0.1), mix(-0.9, 0.3, open), PLANT.z + 0.05], [foot[0] - (ahead[0] / long) * 0.95, foot[1] - (ahead[1] / long) * 0.95, foot[2] - (ahead[2] / long) * 0.95], foot];
+}
+
+const CELL = 0.2;
+const cellAt = (x: number, y: number) => Math.round(x / CELL) * 1000 + Math.round(y / CELL);
+/** How far back and forward any bit of a leaf comes between rolled and open, for each small square of the picture's plane. */
+let passes: Map<number, [number, number]> | null = null;
+function findPasses() {
+  const found = new Map<number, [number, number]>();
+  // The squarest picture has the broadest leaf, and a leaf from the left is the same one in a mirror.
+  const o = outlineOf(1.41, 1);
+  const mark = (x: number, y: number, z: number) => {
+    for (const i of [-1, 0, 1])
+      for (const j of [-1, 0, 1]) {
+        const cell = cellAt(x + i * CELL, y + j * CELL);
+        const was = found.get(cell);
+        if (!was) found.set(cell, [z, z]);
+        else if (z < was[0]) was[0] = z;
+        else if (z > was[1]) was[1] = z;
+      }
+  };
+  for (let k = 0; k <= 24; k++) {
+    for (let i = 0; i <= 24; i++) for (let j = -7; j <= 7; j++) mark(...poseOf(o, i / 24, j / 7, k / 24));
+    const [a, b, c, d] = stalkOf(o, k / 24);
+    for (let i = 0; i <= 20; i++) {
+      const [t, u] = [i / 20, 1 - i / 20];
+      const at = (n: number) => a[n] * u * u * u + b[n] * 3 * u * u * t + c[n] * 3 * u * t * t + d[n] * t * t * t;
+      mark(at(0), at(1), at(2));
+    }
+  }
+  return found;
+}
+/** Whether a leaf or its stalk passes through this point on its way from rolled to open, give or take `room` metres. With `before`, standing in front of it counts too. Measured from the middle of the picture, which faces +z. */
+export function sweeps(way: 1 | -1, x: number, y: number, z: number, room = 0.1, before = false) {
+  if (Math.abs(x) > 6 || Math.abs(y) > 6 || Math.abs(z) > 3) return false;
+  const pass = (passes ??= findPasses()).get(cellAt(x * way, y));
+  return !!pass && z > pass[0] - room && (before || z < pass[1] + room);
+}
+
 /** What both shaders know about a leaf, and how it's painted. */
 const PAINT = /* glsl */ `
 /** Metres along the midrib where this side vein begins, how far across (-1 to 1), half the width there, and how close to a tear (1 on its edge). */
@@ -854,7 +898,6 @@ export function createLeaf(air: Air, { aspect, way, seed }: { aspect: number; wa
   const water = drops.length ? new Mesh(createDrops(drops), new ShaderMaterial({ uniforms, defines: definesFor(air), vertexShader: DROP_VERTEX, fragmentShader: DROP_FRAGMENT })) : null;
   if (water) group.add(water);
 
-  const ahead = new Vector3();
   let going = 0;
   const open = (amount: number) => {
     const k = clamp(amount);
@@ -866,13 +909,7 @@ export function createLeaf(air: Air, { aspect, way, seed }: { aspect: number; wa
     own.uMiddle.value.set(...now.middle);
     own.uAlong.value.set(now.along[0], now.along[1], 0);
     own.uAcross.value.set(now.across[0], now.across[1], 0);
-    // The stalk bends so that it always meets the blade.
-    const [root, up, down, foot] = own.uStalk.value;
-    foot.set(...poseOf(o, 0, 0, k));
-    ahead.set(...poseOf(o, 0.02, 0, k)).sub(foot).normalize();
-    root.set(way * PLANT.x, PLANT.y, PLANT.z);
-    up.set(way * (PLANT.x + 0.1), mix(-0.9, 0.3, k), PLANT.z + 0.05);
-    down.copy(foot).addScaledVector(ahead, -0.95);
+    stalkOf(o, k).forEach((corner, i) => own.uStalk.value[i].set(...corner));
   };
   open(0);
 

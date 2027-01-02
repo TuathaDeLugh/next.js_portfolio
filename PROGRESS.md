@@ -44,7 +44,7 @@ A personal portfolio for Umang Sailor: several pages, all standing in one rainfo
 
 In Edge on an i7-8700 with Intel UHD 630, production build, 1440×900 unless it says otherwise.
 - Every page, the four moments, the animals, music, settings, contact form, sitemap, still pictures and link previews are built.
-- 137 tests pass, including the one that nothing solid stands in the camera's shaft.
+- 143 tests pass, including the ones that nothing solid stands in the camera's shaft or in the way of an opening leaf.
 - `npm run walk`: every page through its links, back, forward, and two links in one flight. Same canvas, no reload, no second loader, no errors.
 - One push of the wheel at a time reaches every stop from Home to Contact, and a push up goes back.
 - Every address opens alone and after a refresh. 320 px fits. The keyboard reaches everything with a visible focus.
@@ -78,6 +78,12 @@ Added on 1 January 2027, when the owner asked for it back. README.md says how to
 - The owner still has to run `npm run password`, and add `MONGO_URI` and `ADMIN_PASSWORD_HASH` to the host. The owner's real database has saved versions since 1 January 2027.
 - A project added there uses the still picture and link preview of `/work`, because `npm run stills` only makes them for what the code knows.
 - Links to other sites open in a new tab where there's a mouse, and in the same tab on phones.
+
+### Leaves open every time
+On 2 January 2027 the owner asked for the leaf to open at each visit, not once a tab, and for it to stop going through the tree behind it.
+- A leaf rolls up behind whoever moves on, and opens again when they come back. From `/work` into the same project it stays open. With Motion off it's simply open.
+- The tree through the first leaf was the jaguar's, 31 m tall. It now leans out of the shaft. A tree fern, the frogs' stalks and two branches had the same fault at other leaves.
+- Tested with 1, 2, 5, 6 and 8 projects, and looked at with 5 at 1440 px on the dev server. From 6 projects the animals in the corners move up. Frame rates, `npm run walk` and new stills weren't done after this.
 
 ### Birds on the first screen
 The owner asked for more of them, close by. `createCloseBy()` in `macaws.ts` makes two flocks: blue-and-yellow macaws that wheel over the kapok, and cobalt-winged parakeets that cross above and rise over any macaw in their way. On a phone both fly in the sky above the name. Two more toucans sit on the limb. The flocks stay away at night. Measured with them, at rest: 143 to 145 fps on the RTX (1440 and 390 px wide), 72 on the UHD 770 for Home and Contact, as before.

@@ -23,6 +23,7 @@
 
 ## Traps
 - **The shaft.** The camera stays within 6.6 m of x = z = 0, and nothing solid may enter. `grow.test.ts` checks it.
+- **Room for the leaves.** A project's leaf swings back and up while it opens. `sweeps()` in `leaf.ts` knows the space it needs. Anything solid planted near one goes through `aside()`, `lifted()` or `holding()` in `grow.ts`. `grow.test.ts` checks it.
 - **Shader branches.** On Windows, a slope (`dFdx`, `fwidth`) or a texture lookup inside an `if` makes every pixel run both sides. It halved the frame rate once. Keep them outside, as `air()` does.
 - **Draw order.** three.js sorts solid things by material before distance. `see()` in `scene.ts` sets `renderOrder` so the nearest is painted first.
 - **Server actions** can be called by anyone. Each one in `src/admin/actions.ts` asks `isOwner()` first.

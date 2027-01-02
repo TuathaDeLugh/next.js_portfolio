@@ -374,13 +374,13 @@ function leafShape(seats: readonly Seat[], rich: boolean) {
     // The stalk leaves the blade along its rib, and bends down and back.
     const z = BLADE.from * size;
     const [root, away] = [put(0, swell(0, z) - 0.004, z + 0.05), put(0, swell(0, z) + 0.01, z - 0.16)];
-    const foot = new Vector3(0.04 + which * 0.12, -1.25, -0.82 + which * 0.08);
+    const foot = new Vector3(0.04 + which * 0.12, -1.2, -2.2 + which * 0.08);
     const bend = away.clone().lerp(foot, 0.18).addScaledVector(away.clone().sub(root), 0.25);
     const from = m.corners;
     const [steps, sides] = rich ? [24, 12] : [9, 5];
     const spine = Array.from({ length: steps + 1 }, (_, i) => {
-      // The last stretch goes straight on down, out of the picture.
-      if (i === steps) return new Vector3(0.32 + which * 0.04, -5.75, -1.1 + which * 0.2);
+      // The last stretch goes straight on, down out of the picture and back, behind the next project's leaf.
+      if (i === steps) return new Vector3(0.32 + which * 0.04, -7.5, -3.2 + which * 0.1);
       const k = i / (steps - 1);
       const q = 1 - k;
       return root.clone().multiplyScalar(q ** 3).addScaledVector(away, 3 * q * q * k).addScaledVector(bend, 3 * q * k * k).addScaledVector(foot, k ** 3);

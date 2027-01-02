@@ -1,5 +1,5 @@
 /**
- * What this tab remembers for as long as it stays open: what was opened, which places were seen, and how far down each page
+ * What this tab remembers for as long as it stays open: which places were seen, and how far down each page
  * was. Storage can be refused, and then it only lasts until the next full load.
  */
 
@@ -40,19 +40,15 @@ function createMemory(key: string) {
   };
 }
 
-const openings = createMemory('forest:opened');
 const visits = createMemory('forest:visited');
 
 /** What the server and the very first render should show. */
 export const NOTHING: Set<string> = new Set();
-/** Things the visitor has opened. The same set comes back until something is added. */
-export const opened = openings.all;
-export const open = openings.add;
-/** Places the visitor has been to. */
+/** Places the visitor has been to. The same set comes back until something is added. */
 export const visited = visits.all;
 export const visit = visits.add;
 
-/** Hear about anything newly opened or visited. Gives back a way to stop. */
+/** Hear about anything newly visited. Gives back a way to stop. */
 export function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => void listeners.delete(listener);

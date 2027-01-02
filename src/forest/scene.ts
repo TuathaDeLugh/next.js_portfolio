@@ -2,7 +2,7 @@ import { Frustum, ImageBitmapLoader, LinearFilter, LinearMipmapLinearFilter, Lin
 import { PROJECTS } from '../content/live';
 import type { StepId } from '../lib/loading';
 import type { PageView } from '../lib/pilot';
-import { open as remember, opened, visited } from '../lib/visit';
+import { visited } from '../lib/visit';
 import { createFinish } from './finish';
 import { type Flight, flightAt, secondsFor } from './flight';
 import { createFrameMeter } from './frame-meter';
@@ -374,7 +374,8 @@ export async function createWorld(options: Options) {
 
   // ---- leaves, pods and flowers ----
 
-  const openness: number[] = PROJECTS.map(({ id }) => (opened().has(id) ? 1 : 0));
+  /** 0 is rolled up, 1 is open. A leaf rolls up again behind whoever moves on, so that it opens anew each time. */
+  const openness: number[] = PROJECTS.map(() => 0);
   let held: number | null = null;
   let arrived = 0;
 
@@ -383,14 +384,13 @@ export async function createWorld(options: Options) {
       const leaf = garden.leaves[i];
       if (!leaf) return;
       const here = (place.id === 'work' && Math.abs((page?.route ?? toStop) - i) < 0.42) || (place.id === `work/${id}` && (page?.route ?? 0) < 0.5);
-      if (here && (!flight || flight.time / flight.seconds > 0.5)) {
-        if (!opened().has(id)) remember(id);
-        void picture(i);
-      }
-      const goal = opened().has(id) ? 1 : 0;
+      const landing = !flight || flight.time / flight.seconds > 0.5;
+      if (here && landing) void picture(i);
+      // On the way to a leaf that's already open, it stays open.
+      const goal = here ? (landing ? 1 : openness[i]) : 0;
       if (openness[i] !== goal) {
-        // It starts slowly, and the last of it settles.
-        openness[i] = dt ? Math.min(1, openness[i] + dt / 2.4) : goal;
+        // It starts slowly, and the last of it settles. It rolls up faster than it opens.
+        openness[i] = dt ? (goal ? Math.min(1, openness[i] + dt / 2.4) : Math.max(0, openness[i] - dt / 1.3)) : goal;
         leaf.open(openness[i] < 1 ? 1 - (1 - openness[i]) ** 1.7 * (1 + 0.7 * openness[i]) : 1);
       } else if (openness[i] === 1) leaf.open(1);
       const ink = textures[i] && openness[i] > 0.55 ? 1 : 0;
