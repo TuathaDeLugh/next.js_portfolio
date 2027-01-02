@@ -17,7 +17,7 @@ export const GARDEN = {
     own: 'for my own work, on',
     labs: 'for SailorLabs, on',
   },
-  visitors: { path: '/garden/plant', title: 'Plant a flower', description: 'Plant a flower with a short note, and read the notes of others.', says: 'Leave a short note with it. I read each one before it’s planted.', list: 'Planted so far' },
+  visitors: { path: '/garden/plant', title: 'Plant a flower', description: 'Plant a flower with a short note, and read the notes of others.', says: 'Leave a short note with it. I read each one before it’s planted.', list: 'Planted so far', back: 'Back to the garden' },
 } as const;
 
 /** The flowers a visitor can choose from. */

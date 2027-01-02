@@ -1,4 +1,4 @@
-import { Place } from '../../../components/forest';
+import { Go, Place } from '../../../components/forest';
 import { NextPlace } from '../../../components/NextPlace';
 import { Plant } from '../../../components/Plant';
 import { Stop } from '../../../components/Stop';
@@ -8,7 +8,7 @@ import { pageMeta } from '../../../lib/page-meta';
 import { planted } from '../../../server/garden';
 import { latest } from '../../../server/site';
 
-const { path, title, description, says, list } = GARDEN.visitors;
+const { path, title, description, says, list, back } = GARDEN.visitors;
 
 export async function generateMetadata() {
   await latest();
@@ -25,6 +25,12 @@ export default async function Page() {
     <Place id="garden/plant" version={VERSION}>
       <Stop place="garden/plant" id="flowers" back={GARDEN.path}>
         <div className="words" data-words>
+          <p className="links return">
+            <Go href={GARDEN.path}>
+              <span aria-hidden="true">← </span>
+              {back}
+            </Go>
+          </p>
           <h1 id="flowers-title" tabIndex={-1}>
             {title}
           </h1>
