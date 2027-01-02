@@ -3,7 +3,7 @@ import type { Vector3 } from 'three';
 // Everything made of wood. The makers are in ./timber: pictures of leaves and bark, the shapes of crowns, and how they're drawn.
 export { createBough, createLianas, twigs } from './timber/bough';
 export { createCrowns } from './timber/crown';
-export { paintJobs } from './timber/pictures';
+export { painted, paintJobs } from './timber/pictures';
 export { barkOf, createTrunks, trunkAt, youngCrown } from './timber/trunk';
 
 /** 0 is for right beside the eye, 1 for the middle distance, 2 for far off in the mist. */

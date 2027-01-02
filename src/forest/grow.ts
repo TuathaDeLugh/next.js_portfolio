@@ -13,7 +13,7 @@ import { createGiant, type Giant } from './giant';
 import { type Air, clamp, createRandom, type Creature, type Frame, mix, smooth } from './kit';
 import { createLeaf, type Leaf, sweeps } from './leaf';
 import { createShafts } from './motes';
-import { BOUGH, cornerHome, cornerYaw, GIANT, GREAT, HOMES, type Home, LEAVES, outside, PERCH, type PlaceId, PRINT, SHAFT, YAW } from './places';
+import { BOUGH, cornerHome, cornerYaw, GIANT, GREAT, HOMES, type Home, LEAVES, outside, PERCH, type PlaceId, placeOf, PRINT, SHAFT, YAW } from './places';
 import { BROMELIAD, bromeliad } from './plants/bromeliad';
 import { CACAO, CACAO_LEAF, pods as cacaoPods } from './plants/cacao';
 import { HAND, STONE, TWIGS, WINDFALL } from './plants/debris';
@@ -34,15 +34,16 @@ import { strangler } from './plants/strangler';
 import { createStems, type Stem } from './plants/wood';
 import { createPods, type Pods } from './pods';
 import { orderSculptures } from './sculptures';
-import { barkOf, createBough, createCrowns, createLianas, createTrunks, type CrownItem, type Detail, type LianaItem, paintJobs, trunkAt, type TrunkItem, twigs, youngCrown } from './trees';
+import { barkOf, createBough, createCrowns, createLianas, createTrunks, type CrownItem, type Detail, type LianaItem, painted, paintJobs, trunkAt, type TrunkItem, twigs, youngCrown } from './trees';
 
 /** Parts of the forest that are grown when somebody is about to see them. `trees` is always there. */
 export type Zone = 'trees' | 'crown' | 'under' | 'floor';
-export function zonesFor(id: PlaceId): Zone[] {
+/** What has to stand before a place can be seen. From high up on /work the floor is lost in the mist, so nobody waits for it there. */
+export function zonesFor(id: PlaceId, stop = 0): Zone[] {
   if (id === 'home' || id === 'contact') return ['trees'];
   if (id === 'about') return ['trees', 'crown'];
   if (id === 'experience') return ['trees', 'floor'];
-  if (id === 'work') return ['trees', 'under', 'floor'];
+  if (id === 'work') return (placeOf(id).stops[stop]?.pose.y ?? 0) > 18 ? ['trees', 'under'] : ['trees', 'under', 'floor'];
   return ['trees', 'under'];
 }
 
@@ -242,6 +243,8 @@ function aside<T extends TrunkItem>(t: T): T {
 export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean, onTimed?: (what: string, ms: number) => void) {
   const group = new Group();
   const items: Item[] = [];
+  /** When the leaves and the bark can be drawn. The painting starts right away. */
+  const ready = painted(air);
   const { trunks, slim } = treeMap(small);
   /** Fewer plants on a phone. */
   const some = (n: number) => Math.max(1, Math.round(n * (small ? 0.55 : 1)));
@@ -1014,13 +1017,14 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
   };
 
   const grown = new Map<Zone, Promise<void>>();
-  /** Zones grow one after another, because they share the beds. */
+  /** Zones grow one after another, because they share the beds. Getting them ready to draw is the driver's work, so the next one doesn't wait for that. */
   let last: Promise<void> = Promise.resolve();
   /** Gives the browser a turn. */
   const breathe = () => new Promise<void>((done) => setTimeout(done, 0));
 
   return {
     group,
+    painted: ready,
     items,
     leaves,
     own,
@@ -1030,9 +1034,11 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
     grow(which: Zone, { hurry, ready }: { hurry(): boolean; ready(fresh: Item[]): Promise<void> }) {
       let going = grown.get(which);
       if (!going) {
-        going = last = last.then(async () => {
+        const fresh: Item[] = [];
+        const built = last.then(async () => {
           zone = which;
-          const run = async (jobs: Job[], fresh: Item[]) => {
+          let breath = performance.now();
+          const run = async (jobs: Job[]) => {
             for (const job of jobs) {
               const before = items.length;
               const began = performance.now();
@@ -1043,14 +1049,17 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
                 item.object.visible = false;
                 fresh.push(item);
               }
-              if (!hurry()) await breathe();
+              // In a hurry too, so that the driver, the opening picture and the visitor all get a word in.
+              if (hurry() && performance.now() - breath < 40) continue;
+              await breathe();
+              breath = performance.now();
             }
           };
-          const fresh: Item[] = [];
-          await run(zones[which](), fresh);
-          await run(flush(), fresh);
-          await ready(fresh);
+          await run(zones[which]());
+          await run(flush());
         });
+        last = built;
+        going = built.then(() => ready(fresh));
         grown.set(which, going);
       }
       return going;

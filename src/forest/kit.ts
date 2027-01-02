@@ -1,6 +1,9 @@
 import { BufferAttribute, BufferGeometry, Color, ColorManagement, DataTexture, DoubleSide, LinearFilter, type Object3D, RepeatWrapping, RGFormat, ShaderMaterial, type Side, Vector2, Vector3, Vector4 } from 'three';
+import { clamp, createRandom, mix, smooth } from './numbers';
 import type { Quality } from './quality';
 import type { Ball } from './shy';
+
+export { clamp, createRandom, mix, type Random, smooth } from './numbers';
 
 // Every colour in the forest is mixed the way a painter sees it on screen, so what is typed is what is shown.
 ColorManagement.enabled = false;
@@ -413,26 +416,3 @@ export function createMould() {
   return self;
 }
 export type Mould = ReturnType<typeof createMould>;
-
-/** The same numbers every time, so the forest is the same forest on every visit. */
-export function createRandom(seed: number) {
-  let s = seed >>> 0 || 1;
-  const next = () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  return Object.assign(next, {
-    between: (from: number, to: number) => from + next() * (to - from),
-    pick: <T>(list: readonly T[]) => list[Math.floor(next() * list.length)],
-  });
-}
-export type Random = ReturnType<typeof createRandom>;
-
-export const clamp = (v: number, from = 0, to = 1) => Math.min(to, Math.max(from, v));
-export const mix = (a: number, b: number, k: number) => a + (b - a) * k;
-export const smooth = (from: number, to: number, v: number) => {
-  const k = clamp((v - from) / (to - from));
-  return k * k * (3 - 2 * k);
-};
