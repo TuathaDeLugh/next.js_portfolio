@@ -488,6 +488,8 @@ export async function createWorld(options: Options) {
       for (const { year, at } of garden.own.giant.marks) {
         from.copy(at).applyMatrix4(garden.own.giant.group.matrixWorld);
         const p = project(shown, from, lens);
+        // On a small screen longer words scroll up over the tree, and a year would lie on top of them.
+        if (page.words.some(([l, t, r, bottom]) => p.x > l - 20 && p.x < r + 20 && p.y > t - 12 && p.y < bottom + 12)) continue;
         tag(`year-${year}`, [String(year)], 'year', p.x, p.y);
       }
     }

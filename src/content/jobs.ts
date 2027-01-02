@@ -26,7 +26,7 @@ export const JOBS: Job[] = [
     at: 'WeeTech Solution',
     city: 'Surat',
     from: '2024-12-09',
-    says: 'I work as a React developer and build websites with MUI.',
+    says: 'I work in a team on web apps that companies use. I started on the front end, and now I work on both sides. On the front end I use React, MUI and Redux Toolkit. I’ve worked on messaging, scheduling, job checklists, reports and admin panels. On the back end I use NestJS, TypeORM, PostgreSQL and Redis. There I’ve worked on sign-in, invites, access rules, audit logs, and managing accounts and employees.',
   },
 ];
 
