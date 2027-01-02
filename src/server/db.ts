@@ -1,4 +1,5 @@
 import { Binary, type Db, MongoClient } from 'mongodb';
+import type { Note } from '../lib/flower';
 import type { Letter } from '../lib/letter';
 
 /** One saving of the whole site. The newest one is what the site says. */
@@ -25,6 +26,23 @@ export interface Kept extends Letter {
   read: boolean;
 }
 
+/** A visitor's flower. */
+export interface Flower extends Note {
+  _id: string;
+  at: Date;
+  /** When I said yes to it. Until then nobody else sees it. */
+  planted: Date | null;
+}
+/** The last count of my commits on GitHub. There's only one of these. */
+export interface Commits {
+  _id: 'github';
+  /** Dates as text, because Next keeps this as JSON. */
+  at: string;
+  own: number;
+  labs: number;
+  latest: { repo: string; url: string; at: string }[];
+}
+
 export const hasDatabase = () => Boolean(process.env.MONGO_URI);
 
 // The dev server loads this file again after every change, and the connection shouldn't be made again each time.
@@ -44,3 +62,5 @@ function connect() {
 export const versions = async () => (await connect()).collection<Version>('forest_versions');
 export const uploads = async () => (await connect()).collection<Upload>('forest_uploads');
 export const letters = async () => (await connect()).collection<Kept>('forest_letters');
+export const flowers = async () => (await connect()).collection<Flower>('forest_flowers');
+export const growth = async () => (await connect()).collection<Commits>('forest_growth');

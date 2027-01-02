@@ -12,6 +12,8 @@ import { Liana } from './Liana';
 import { Loader } from './Loader';
 import type { Setting } from './Settings';
 
+/** What browsers take for a click, a tap or a key. Scrolling isn't one, and Safari is pickier than the rest, so there are several. */
+const GESTURES = ['pointerup', 'touchend', 'click', 'keydown'] as const;
 const TOUCH = '(pointer: coarse)';
 const watchTouch = (listener: () => void) => {
   const query = matchMedia(TOUCH);
@@ -52,6 +54,7 @@ export function Shell({ children }: { children: ReactNode }) {
     // What was chosen on an earlier visit is only known here, in the browser.
     setWanted(chosen('music') ?? true);
     setJump(chosen('jump') ?? true);
+    setNotes(chosen('notes') ?? false);
   }, []);
 
   useEffect(() => {
@@ -84,11 +87,9 @@ export function Shell({ children }: { children: ReactNode }) {
     }
     const begin = () => music.current?.set(true);
     begin();
-    window.addEventListener('pointerup', begin);
-    window.addEventListener('keydown', begin);
+    for (const gesture of GESTURES) window.addEventListener(gesture, begin, true);
     return () => {
-      window.removeEventListener('pointerup', begin);
-      window.removeEventListener('keydown', begin);
+      for (const gesture of GESTURES) window.removeEventListener(gesture, begin, true);
     };
   }, [wanted]);
 
@@ -121,7 +122,16 @@ export function Shell({ children }: { children: ReactNode }) {
         setJump(!jump);
       },
     });
-  settings.push({ id: 'notes', name: 'Field notes', does: 'The forest as an ink drawing', on: notes, onSwitch: () => setNotes(!notes) });
+  settings.push({
+    id: 'notes',
+    name: 'Field notes',
+    does: 'The forest as an ink drawing',
+    on: notes,
+    onSwitch: () => {
+      choose('notes', !notes);
+      setNotes(!notes);
+    },
+  });
 
   return (
     <ForestContext value={pilot.forest}>

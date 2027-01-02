@@ -8,6 +8,8 @@ import { type Ease, settle } from './pods';
 export interface Flowers extends Part {
   /** `at` is the middle of the open flower. Its plant sits on the limb behind and below it. It can be called on every frame. */
   place(which: number, at: Vector3, size: number): void;
+  /** How much of the branch is there: 0 is nothing, 1 is all of it. It grows out of the bough it's on. */
+  grow(amount: number): void;
   /** 0 is a bud and 1 is in full bloom. It eases there. */
   open(which: number, amount: number): void;
   /** Where its middle is. Only for reading. */
@@ -214,6 +216,8 @@ vec3 plant(vec3 p) {
   return turned(d) + ${vec(FOOT)};
 }
 void main() {
+  // The whole branch is small while it grows.
+  float tall = spot.w * length(modelMatrix[0].xyz);
   vec3 root = (modelMatrix * vec4(spot.xyz, 1.0)).xyz;
   float kind = a.z, u = a.x, v = a.y;
   // The whole plant leans with the wind, and the flower nods.
@@ -224,7 +228,7 @@ void main() {
   vec3 p = vec3(0.0), n = vec3(0.0, 0.0, 1.0);
   float sway = 1.0;
   // Nothing gets thinner than a hair's breadth on screen, or it would flicker.
-  float hair = distance(uEye, root) * 0.00044 / max(0.01, spot.w);
+  float hair = distance(uEye, root) * 0.00044 / max(0.01, tall);
   vSelf = vec4(normal, 0.0);
   vFar = 0.0;
   if (kind == 0.0) {
@@ -316,7 +320,7 @@ void main() {
     }
   }
   vFrom = p;
-  vec3 w = root + (p + push * 0.4 * sway) * spot.w;
+  vec3 w = root + (p + push * 0.4 * sway) * tall;
   vA = a;
   vOpen = own.x;
   vWorld = w;
@@ -608,6 +612,11 @@ export function createFlowers(air: Air, count: number): Flowers {
       for (const b of blooms) sphere.center.addScaledVector(b.at, 1 / count);
       sphere.radius = 0;
       for (const b of blooms) sphere.radius = Math.max(sphere.radius, b.at.distanceTo(sphere.center) + 2.2 * b.size);
+    },
+    grow(amount) {
+      const k = Math.max(amount, 0.0001);
+      group.scale.setScalar(k);
+      group.position.set(SOURCE.x, SOURCE.y, SOURCE.z).multiplyScalar(1 - k);
     },
     open(which, amount) {
       blooms[which].ease.target = amount;

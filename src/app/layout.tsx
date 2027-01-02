@@ -5,6 +5,7 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { Frame } from '../components/Frame';
 import { HOME, ME } from '../content/live';
+import { grown } from '../server/garden';
 import { latest } from '../server/site';
 
 /** Saving on the admin page makes every page again. This is for when that didn't get through, for example after a restored backup. */
@@ -19,10 +20,11 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, them
 /** Pages come and go inside this one layout, and the forest behind them stays. Only the admin page does without the forest. */
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const saved = await latest();
+  const growth = await grown();
   return (
     <html lang="en">
       <body>
-        <Frame saved={saved}>{children}</Frame>
+        <Frame saved={saved} growth={growth}>{children}</Frame>
       </body>
     </html>
   );

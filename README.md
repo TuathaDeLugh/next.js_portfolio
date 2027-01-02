@@ -40,7 +40,13 @@ Every message is also kept in the inbox on the admin page, once there's a databa
 npm run password   # asks for a password and puts its hash in .env.local
 ```
 
-It needs `MONGO_URI` and `ADMIN_PASSWORD_HASH` in `.env.local`, and the same two in the host's environment variables. What it keeps is in the collections `forest_versions`, `forest_uploads` and `forest_letters`.
+It needs `MONGO_URI` and `ADMIN_PASSWORD_HASH` in `.env.local`, and the same two in the host's environment variables. What it keeps is in the collections `forest_versions`, `forest_uploads`, `forest_letters`, `forest_flowers` and `forest_growth`.
+
+## The garden
+
+`/garden` plants a small hot lips for each public commit in `sailorlabs-in` on GitHub, turns every hundred of them into a medium one, and plants a fern for each one by `TuathaDeLugh` in their own repositories. The accounts are in `src/content/garden.ts`. It counts about once an hour, and keeps the last count for when GitHub doesn't answer. It needs no key. If the host shares its address with busy neighbours, put a `GITHUB_TOKEN` without any permissions in its environment variables.
+
+Visitors can plant a flower with a note at `/garden/plant`. Nobody sees it until you press "Plant it" on `/admin/garden`.
 
 ## Pictures
 

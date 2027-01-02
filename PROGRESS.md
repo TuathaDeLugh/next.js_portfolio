@@ -27,7 +27,7 @@ A personal portfolio for Umang Sailor: several pages, all standing in one rainfo
 **Has to hold**
 - Every page ends with a real link to the next place. With Scroll jump on, a new push after the last stop has settled follows it, and a push up from the first stop goes back. The tail of a trackpad swipe never does.
 - The hummingbird leads flights, never covers words, shows on phones only in flights, and sleeps at `/contact`. Animals stay on the side away from the words.
-- Settings: Music (starts at the first click or key, never restarts), Motion, Scroll jump (hidden on touch), Field notes (an ink drawing with species names, off at each visit).
+- Settings: Music (starts at the first click or key, never restarts), Motion, Scroll jump (hidden on touch), Field notes (an ink drawing with species names). All of them are kept in local storage. There's no music button in the header, because the owner didn't want one.
 - Works with Motion off, no WebGL, no JavaScript, keyboard only, and at 320 px. Contrast 4.5:1, or 3:1 for large headings.
 - 60 fps on an ordinary laptop with built-in graphics, at least 30 on a mid-range phone. Memory levels off. Nothing passes through anything.
 - Looks: observed, like gouache. Strong colour only for living things and the one main button. No wood planks, vine borders, glass cards, gradient text or glowing outlines.
@@ -84,6 +84,17 @@ On 2 January 2027 the owner asked for the leaf to open at each visit, not once a
 - A leaf rolls up behind whoever moves on, and opens again when they come back. From `/work` into the same project it stays open. The end of a project page opens the next project's leaf, which stays open on the way there. With Motion off it's simply open.
 - The tree through the first leaf was the jaguar's, 31 m tall. It now leans out of the shaft. A tree fern, the frogs' stalks and two branches had the same fault at other leaves.
 - Tested with 1, 2, 5, 6 and 8 projects, and looked at with 5 at 1440 px on the dev server. From 6 projects the animals in the corners move up. New stills weren't made after this.
+
+### The garden
+- The owner asked for a visitor garden with approval on `/admin`, and a forest that grows from their GitHub and SailorLabs'. The commits are on `/garden`, between Experience and Contact. Its button opens `/garden/plant`, with the form and the notes. Scrolling on from either goes to Contact. `walk()` in `live.ts` puts the garden in the order, because `WAY` is saved on `/admin` and doesn't know it. On the vine its knot is on the way up from Experience to Contact.
+- All of `sailorlabs-in` counts, because the owner says it's all theirs. On 2 January 2027 it had 1621 commits, and `TuathaDeLugh` had 510 in their own repositories. Show totals and links to repositories only: no other account's name, and no link to a single commit. The organisation `SailorLabs` is a different, empty one.
+- The owner found 1621 hot lips too many. Every hundred small ones are now one of medium size (`BUNCH` in `src/content/garden.ts`).
+- Each plant's spot comes from its number, so a new commit moves none of the others. More than 3000 ferns aren't drawn.
+- GitHub sometimes marks an answer as incomplete. Those are thrown away, and it's asked once more.
+- Tested on a throwaway MongoDB: sending, waiting, planting, taking down, links and other sites refused, three flowers per visitor in ten minutes. Looked at 1440 and 320 px.
+- Its words can't be changed on `/admin` yet.
+- The branch of night flowers on Contact grows out of its bough as night falls and draws back at dawn (`grow()` in `flowers.ts`). It used to pop in and out.
+- Music: checked as a slow laptop and a tablet over the network, with a browser that blocks sound until a gesture. It starts 1 to 2.5 s after a click or tap. Scrolling alone never starts it, and no browser allows that.
 
 ### How it loads
 - Shaders are compiled while the next zone is still growing, and everything for the first place is asked for at once.
