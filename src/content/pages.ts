@@ -30,6 +30,8 @@ export const ABOUT = {
       { name: 'Interfaces', says: 'Responsive pages for every screen, built with Tailwind CSS. Figma designs turned into code.' },
       { name: 'APIs and architecture', says: 'APIs split into services, with the code kept together in a monorepo.' },
       { name: 'Documentation', says: 'Requirements with ER, use case, activity and data flow diagrams, when a project needs them.' },
+      { name: 'A server at home', says: 'I run my own Ubuntu server with Docker. It hosts Jellyfin for my media, and I reach it through Tailscale and Cloudflare Tunnel. I’ve also set up GitLab, Gitea and a small Kubernetes cluster on it.' },
+      { name: 'Side projects', says: 'Cyber City, a set of colour themes for VS Code. Sailboard, a shared whiteboard. And a tracker for my working hours.' },
     ],
   },
   skills: {
