@@ -1,4 +1,4 @@
-import type { FlowerKind, Growth } from '../../content/garden';
+import { bunched, type FlowerKind, type Growth } from '../../content/garden';
 import type { Kind, Planting } from '../foliage';
 import { createRandom } from '../kit';
 import { outside, YAW } from '../places';
@@ -35,8 +35,8 @@ function spot(random: Random, stands: readonly Stands[], near: number, far: numb
 }
 
 /**
- * One plant for each commit: hot lips in SailorLabs, a fern in my own account. Each has a number, and that decides where it stands. So a new
- * commit adds one plant, and every other one stays where it was.
+ * A fern for each commit in my own account. In SailorLabs small hot lips, and every hundred of those make way for one of medium size.
+ * Each has a number, and that decides where it stands. So a new one comes up, and the others stay where they were.
  */
 export function ownPlants({ own, labs }: Growth, stands: readonly Stands[]): [Kind, Planting[]][] {
   const ferns = Array.from({ length: Math.min(own, MOST) }, (_, i) => {
@@ -44,11 +44,20 @@ export function ownPlants({ own, labs }: Growth, stands: readonly Stands[]): [Ki
     const { x, z } = spot(random, stands, 7.2, 25, ROUND);
     return rosette(random, { at: [x, floorAt(x, z), z], count: 5, size: random.between(0.34, 0.72), rise: 0.45 });
   }).flat();
-  const lips = Array.from({ length: Math.min(labs, MOST) }, (_, i) => {
+  const { medium, small } = bunched(labs);
+  const lips = Array.from({ length: small }, (_, i) => {
     const random = createRandom(900_000 + i * 7);
-    const { x, z } = spot(random, stands, 7.4, 23, ROUND);
-    return lay(random, { x, z, size: random.between(0.5, 1), follow: 0.4 });
+    const { x, z } = spot(random, stands, 7.4, 17, ROUND);
+    return lay(random, { x, z, size: random.between(0.6, 1), follow: 0.4 });
   });
+  const taken: { x: number; z: number }[] = [];
+  for (let i = 0; i < Math.min(medium, MOST); i++) {
+    const random = createRandom(700_000 + i * 7);
+    // Behind the visitors' flowers, and with room to be seen one by one.
+    const at = spot(random, stands, 9.6, 17, ROUND, taken, 1.9);
+    taken.push(at);
+    lips.push(lay(random, { ...at, size: random.between(1.8, 2.3), follow: 0.15 }));
+  }
   return [[FERN, ferns], [HOTLIPS, lips]];
 }
 

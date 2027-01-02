@@ -88,7 +88,8 @@ On 2 January 2027 the owner asked for the leaf to open at each visit, not once a
 ### The garden
 - The owner asked for a visitor garden with approval on `/admin`, and a forest that grows from their GitHub and SailorLabs'. The commits are on `/garden`, between Experience and Contact. Its button opens `/garden/plant`, with the form and the notes. Scrolling on from either goes to Contact. `walk()` in `live.ts` puts the garden in the order, because `WAY` is saved on `/admin` and doesn't know it. On the vine its knot is on the way up from Experience to Contact.
 - All of `sailorlabs-in` counts, because the owner says it's all theirs. On 2 January 2027 it had 1621 commits, and `TuathaDeLugh` had 510 in their own repositories. Show totals and links to repositories only: no other account's name, and no link to a single commit. The organisation `SailorLabs` is a different, empty one.
-- Each plant's spot comes from its number, so a new commit adds one and moves none. More than 3000 of a kind aren't drawn.
+- The owner found 1621 hot lips too many. Every hundred small ones are now one of medium size (`BUNCH` in `src/content/garden.ts`).
+- Each plant's spot comes from its number, so a new commit moves none of the others. More than 3000 ferns aren't drawn.
 - GitHub sometimes marks an answer as incomplete. Those are thrown away, and it's asked once more.
 - Tested on a throwaway MongoDB: sending, waiting, planting, taking down, links and other sites refused, three flowers per visitor in ten minutes. Looked at 1440 and 320 px.
 - Its words can't be changed on `/admin` yet.

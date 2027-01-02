@@ -9,12 +9,18 @@ const KINDS: FlowerKind[] = ['heliconia', 'hotlips', 'orchid'];
 const flowers = Array.from({ length: 90 }, (_, i) => ({ id: `flower-${i * 977}`, kind: KINDS[i % 3] }));
 
 describe('the garden', () => {
-  it('has one plant for each commit, and a new one moves none of the others', () => {
-    const [[, ferns], [, lips]] = ownPlants({ own: 20, labs: 30, flowers: [] }, []);
-    const [[, more], [, moreLips]] = ownPlants({ own: 21, labs: 31, flowers: [] }, []);
-    expect([ferns.length, lips.length, moreLips.length]).toEqual([100, 30, 31]);
+  it('has a fern for each commit of my own, and a new one moves none of the others', () => {
+    const [[, ferns]] = ownPlants({ own: 20, labs: 0, flowers: [] }, []);
+    const [[, more]] = ownPlants({ own: 21, labs: 0, flowers: [] }, []);
+    expect([ferns.length, more.length]).toEqual([100, 105]);
     expect(more.slice(0, 100)).toEqual(ferns);
-    expect(moreLips.slice(0, 30)).toEqual(lips);
+  });
+  it('turns every hundred small hot lips into one of medium size', () => {
+    const sizes = (labs: number) => ownPlants({ own: 0, labs, flowers: [] }, [])[1][1];
+    const count = (labs: number) => [sizes(labs).filter((l) => l.size > 1.5).length, sizes(labs).filter((l) => l.size < 1.5).length];
+    expect([0, 1, 99, 100, 101, 1621].map(count)).toEqual([[0, 0], [0, 1], [0, 99], [1, 0], [1, 1], [16, 21]]);
+    // The ones that were there stay where they are.
+    expect(sizes(1622).filter((l) => l.size > 1.5)).toEqual(sizes(1621).filter((l) => l.size > 1.5));
   });
   it('keeps visitors’ flowers where they are when a new one comes', () => {
     // The newest comes first.

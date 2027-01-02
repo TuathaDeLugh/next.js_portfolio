@@ -20,8 +20,8 @@ export default async function Page() {
   const count = await commits();
   const newest = count?.latest[0];
   const tally = [
-    { number: count?.own, one: 'fern', more: 'ferns', says: GARDEN.commits.own, ...GITHUB.own },
-    { number: count?.labs, one: 'hot lips', more: 'hot lips', says: GARDEN.commits.labs, ...GITHUB.labs },
+    { number: count?.own, says: GARDEN.commits.own, grows: GARDEN.commits.fern, ...GITHUB.own },
+    { number: count?.labs, says: GARDEN.commits.labs, grows: GARDEN.commits.lips, ...GITHUB.labs },
   ];
   return (
     <Place id="garden" version={VERSION}>
@@ -32,14 +32,14 @@ export default async function Page() {
           </h1>
           <p className="lede">{GARDEN.commits.says}</p>
           <ul className="tally">
-            {tally.map(({ number, one, more, says, account, url }) => (
+            {tally.map(({ number, says, grows, account, url }) => (
               <li key={account}>
                 {number !== undefined && (
                   <b>
-                    {NUMBER.format(number)} {number === 1 ? one : more}
+                    {NUMBER.format(number)} {number === 1 ? 'commit' : 'commits'}
                   </b>
                 )}{' '}
-                {says} <a href={url}>{account}</a>
+                {says} <a href={url}>{account}</a>. {grows}
               </li>
             ))}
           </ul>
