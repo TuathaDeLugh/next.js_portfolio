@@ -1,4 +1,5 @@
 import { CatmullRomCurve3, Group, type Mesh, type Object3D, type PerspectiveCamera, Quaternion, Sphere, Vector3 } from 'three';
+import { GROWTH } from '../content/garden';
 import { JOBS, PROJECTS } from '../content/live';
 import { createAnts } from './animals/ants';
 import { createFrog } from './animals/frog';
@@ -20,6 +21,7 @@ import { HAND, STONE, TWIGS, WINDFALL } from './plants/debris';
 import { FERN, CROZIER, rosette, treeFern } from './plants/fern';
 import { aim, FIG, fig } from './plants/fig';
 import { createGround, floorAt, lay, layRoot, LITTER, MUSHROOM, ROOT, SEEDLING, type Thing, waterAt } from './plants/floor';
+import { ownPlants, visitorsPlants } from './plants/garden';
 import { BRACKET, bracket, CUPS } from './plants/fungi';
 import { HELICONIA, HELICONIA_FLOWER, heliconia } from './plants/heliconia';
 import { HOTLIPS } from './plants/hotlips';
@@ -42,7 +44,7 @@ export type Zone = 'trees' | 'crown' | 'under' | 'floor';
 export function zonesFor(id: PlaceId, stop = 0): Zone[] {
   if (id === 'home' || id === 'contact') return ['trees'];
   if (id === 'about') return ['trees', 'crown'];
-  if (id === 'experience') return ['trees', 'floor'];
+  if (id === 'experience' || id.startsWith('garden')) return ['trees', 'floor'];
   if (id === 'work') return (placeOf(id).stops[stop]?.pose.y ?? 0) > 18 ? ['trees', 'under'] : ['trees', 'under', 'floor'];
   return ['trees', 'under'];
 }
@@ -1011,6 +1013,13 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
             if (rich && !dry(t.x + Math.sin(yaw) * 2.6 * long, t.z + Math.cos(yaw) * 2.6 * long)) continue;
             plant(ROOT, [layRoot(random, { x: t.x, z: t.z, yaw, size: long })]);
           }
+      });
+      // What my commits and the visitors have planted. It gets its own draws of luck, so the rest of the forest stays as it is.
+      jobs.push(() => {
+        const stands = [...trunks, ...slim];
+        for (const [kind, all] of ownPlants(GROWTH, stands)) plant(kind, all, true);
+        // Straight into the ground, because a bed that's nearly empty may be left out.
+        for (const [kind, all] of visitorsPlants(GROWTH.flowers, stands)) if (all.length) add(createFoliage(air, kind, small ? 1 : 0, all));
       });
       return jobs;
     },

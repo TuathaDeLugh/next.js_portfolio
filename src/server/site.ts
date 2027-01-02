@@ -15,6 +15,9 @@ export async function saved(): Promise<Saved | null> {
   return newest && { site: unpack(newest.site), version: newest._id };
 }
 
+/** Whether pages are being made for visitors. Then one that fails keeps its last good version, which beats an emptier one. */
+export const serving = () => process.env.NODE_ENV === 'production' && process.env.NEXT_PHASE !== 'phase-production-build';
+
 /**
  * Brings `src/content/live.ts` up to date. Every page asks for it before it says anything.
  *
@@ -25,7 +28,7 @@ export const latest = cache(async (): Promise<Saved | null> => {
   try {
     found = await saved();
   } catch (error) {
-    if (process.env.NODE_ENV === 'production' && process.env.NEXT_PHASE !== 'phase-production-build') throw error;
+    if (serving()) throw error;
     console.warn('The database could not be reached, so the site says what its files say:', error instanceof Error ? error.message : error);
   }
   // What an earlier project used to be is for the admin page only. It would reach every visitor's browser from here.

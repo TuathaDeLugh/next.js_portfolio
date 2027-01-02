@@ -1,4 +1,4 @@
-import { PROJECTS, WAY } from '../content/live';
+import { PROJECTS, walk } from '../content/live';
 import { Go } from './forest';
 
 /** What comes after an address: the next project after a project, and the next page after a page. The last page leads back to the first. */
@@ -8,8 +8,10 @@ function after(path: string) {
     const { id, name, tagline } = PROJECTS[project + 1];
     return { path: `/work/${id}`, name, says: tagline };
   }
-  const page = WAY.findIndex((p) => p.path === (project >= 0 ? '/work' : path));
-  return WAY[(page + 1) % WAY.length];
+  const way = walk();
+  // A page inside another one goes on from there.
+  const page = way.findIndex((p) => p.path === `/${path.split('/')[1]}`);
+  return way[(page + 1) % way.length];
 }
 
 /** The way on, at the end of every page. `path` is the page it stands on. */

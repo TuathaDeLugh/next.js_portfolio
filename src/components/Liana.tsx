@@ -1,7 +1,8 @@
 'use client';
 
 import { type CSSProperties, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ABOUT, CONTACT, EXPERIENCE, HOME, JOBS, ME, PROJECTS, WAY, whenRead, WORK } from '../content/live';
+import { GARDEN } from '../content/garden';
+import { ABOUT, CONTACT, EXPERIENCE, HOME, JOBS, ME, PROJECTS, walk, whenRead, WORK } from '../content/live';
 import type { PlaceAt, StopAt } from '../forest/places';
 import { BEND, createRope, type Lay, layVine, type Part, smooth, type Spot, spread } from '../lib/vine';
 import { Go } from './forest';
@@ -28,9 +29,11 @@ const TIED: Record<string, { metres: number; strand: 0 | 1 }> = {
   '/about': { metres: 34, strand: 0 },
   '/work': { metres: 24, strand: 0 },
   '/experience': { metres: 1.5, strand: 0 },
+  // On the ground too, but with room below it for the stops of Experience.
+  '/garden': { metres: 8, strand: 1 },
   '/contact': { metres: 50, strand: 1 },
 };
-const sectionOf = (place: PlaceAt) => WAY.findIndex(({ path }) => path === place.path || (path !== '/' && place.path.startsWith(`${path}/`)));
+const sectionOf = (place: PlaceAt) => walk().findIndex(({ path }) => path === place.path || (path !== '/' && place.path.startsWith(`${path}/`)));
 
 let NAMES: Record<string, string> = {};
 whenRead(() => {
@@ -46,6 +49,8 @@ whenRead(() => {
     rings: `The years since ${JOBS[0].from.slice(0, 4)}`,
     education: EXPERIENCE.education,
     write: CONTACT.heading,
+    commits: GARDEN.commits.title,
+    flowers: GARDEN.visitors.title,
     story: 'The full story',
     next: 'The next project',
   };
@@ -103,7 +108,7 @@ function flow(points: [number, number][]) {
 /** Draws the whole vine once, at rest, in the pieces that the rope will carry. */
 function draw(tall: number) {
   const lay = layVine(tall);
-  const knots = WAY.map(({ path }) => lay.along(TIED[path].strand, TIED[path].metres));
+  const knots = walk().map(({ path }) => lay.along(TIED[path].strand, TIED[path].metres));
   const [work, last] = [knots[2], lay.along(0, 3)];
   const clear = (s: number) => Math.min(...knots.map((k) => Math.abs(k - s)));
 
@@ -234,11 +239,11 @@ function Hanging({ place, stop, still, height, onStop, tall }: Props & { tall: n
   const stopsOf = (at: PlaceAt) => {
     const i = sectionOf(at);
     if (i < 0) return [];
-    const { strand } = TIED[WAY[i].path];
+    const { strand } = TIED[walk()[i].path];
     // A page with one stop is its knot.
     if (at.stops.length < 2) return [knots[i]];
     const marks = at.stops.map(({ pose }) => lay.along(strand, pose.y));
-    return spread(knots[i], marks, i ? knots[i - 1] + 24 : 15, i < 3 ? knots[i + 1] - 24 : lay.long);
+    return spread(knots[i], marks, i ? knots[i - 1] + 24 : 15, knots[i + 1] - 24 || lay.long);
   };
   const stops = useMemo(() => stopsOf(place), [place, vine]);
 
@@ -278,6 +283,7 @@ function Hanging({ place, stop, still, height, onStop, tall }: Props & { tall: n
 
     let [frame, timer, last] = [0, 0, 0];
     let begun = false;
+    let side: 0 | 1 = 0;
     let high = NaN;
     let [s, tx, ty, lx, ly] = [0, 0, 0, NaN, NaN];
     let windy = performance.now() + 4000;
@@ -295,7 +301,8 @@ function Hanging({ place, stop, still, height, onStop, tall }: Props & { tall: n
       const now = altitude();
       let busy = Math.abs(now - high) > 0.002;
       high = now;
-      const strand = place.id === 'contact' ? 1 : 0;
+      const garden = place.path.startsWith('/garden');
+      const strand = garden || place.id === 'contact' ? 1 : 0;
 
       // The light hangs at the camera's height. Close to a stop it goes to the stop's own knot, which may have been moved to make room.
       for (const i of [0, 1] as const) {
@@ -306,8 +313,9 @@ function Hanging({ place, stop, still, height, onStop, tall }: Props & { tall: n
         if (jump) [aside[i].at, aside[i].speed] = [goal, 0];
         else if (chase(aside[i], goal, 13, dt)) busy = true;
       }
-      // The strands only meet at the ground. It doesn't go all the way round: near the top it slides over.
-      const side = strand && high > 43 ? 1 : 0;
+      // The strands only meet at the ground. It doesn't go all the way round: near the top it slides over, and for the garden near the
+      // ground. Once there it stays on that side, so from the garden it climbs straight up to Contact.
+      side = strand && (side || high > 43 || (garden && high < 9)) ? 1 : 0;
       if (jump) [across.at, across.speed] = [side, 0];
       else if (chase(across, side, 6, dt)) busy = true;
       const k = smooth(across.at);
@@ -420,9 +428,9 @@ function Hanging({ place, stop, still, height, onStop, tall }: Props & { tall: n
 
   return (
     <nav ref={nav} className={css.strip} style={{ height: tall }} data-ink={place.ink} aria-label="Map">
-      <Wood vine={vine} on={section < 0 ? undefined : WAY[section].name.toLowerCase()} />
+      <Wood vine={vine} on={section < 0 ? undefined : walk()[section].path.slice(1) || 'home'} />
       <ol>
-        {WAY.map(({ path, name }, i) => (
+        {walk().map(({ path, name }, i) => (
           <li key={path}>
             <Go className={css.knot} href={path} style={spotStyle(lay, knots[i])} data-s={knots[i]} aria-current={i !== section ? undefined : place.path === path ? 'page' : 'true'}>
               <svg viewBox="-12 -12 24 24" aria-hidden="true">

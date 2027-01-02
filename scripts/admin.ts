@@ -66,7 +66,7 @@ try {
 
   if (parts.includes('look')) {
     // ---- every part ----
-    for (const part of ['', 'projects', 'jobs', 'me', 'home', 'about', 'words', 'messages', 'history']) {
+    for (const part of ['', 'projects', 'jobs', 'me', 'home', 'about', 'words', 'messages', 'garden', 'history']) {
       await go(part);
       if (folder) await page.shot(`${folder}/${part || 'overview'}.jpg`);
       await page.cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 640, deviceScaleFactor: 1, mobile: true });

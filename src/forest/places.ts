@@ -42,7 +42,7 @@ export interface StopAt {
   seat: Seat;
 }
 
-export type PlaceId = 'home' | 'about' | 'work' | 'experience' | 'contact' | 'lost' | `work/${string}`;
+export type PlaceId = 'home' | 'about' | 'work' | 'experience' | 'contact' | 'garden' | 'garden/plant' | 'lost' | `work/${string}`;
 
 export interface PlaceAt {
   id: PlaceId;
@@ -74,7 +74,7 @@ export const outside = (yaw: number, ahead: number, right: number, y: number): S
 });
 
 /** Which way each place looks out of the shaft. */
-export const YAW = { home: 0, about: 2.3, work: 1.05, experience: -2.55, lost: -1.2 } as const;
+export const YAW = { home: 0, about: 2.3, work: 1.05, experience: -2.55, lost: -1.2, garden: -0.4 } as const;
 
 export interface LeafAt extends Spot3 {
   id: string;
@@ -174,6 +174,28 @@ const layPages = (): PlaceAt[] => [
     night: 1,
     thick: 0.011,
     stops: [{ id: 'write', pose: inside(YAW.home, -1, 50.5, 0.05), words: 'left', seat: { x: 0.84, y: -0.52, away: 4.2 } }],
+  },
+  {
+    id: 'garden',
+    path: '/garden',
+    height: [3, 3],
+    ink: 'pale',
+    night: 0,
+    thick: 0.034,
+    stops: [
+      { id: 'commits', pose: inside(YAW.garden + 0.22, 0, 3, -0.16), words: 'left', seat: { x: 0.3, y: 0.34, away: 3.6 } },
+    ],
+  },
+  {
+    id: 'garden/plant',
+    path: '/garden/plant',
+    height: [1.6, 1.6],
+    ink: 'pale',
+    night: 0,
+    thick: 0.034,
+    stops: [
+      { id: 'flowers', pose: inside(YAW.garden + 0.22, -1.6, 1.6, -0.09), words: 'left', seat: { x: 0.24, y: 0.4, away: 3.6 } },
+    ],
   },
   {
     id: 'lost',

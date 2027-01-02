@@ -16,6 +16,7 @@
   - `sculptor.ts` is a worker that models the sloth and the jaguar.
 - `src/lib/pilot.ts` joins pages, scene, scroll and history. `ticks.ts` turns a push of the wheel into one stop.
 - `src/content/live.ts` is what the site says now: the files, or what was saved on `/admin`. Import words, projects and jobs from there. They change while the server runs, so read them while drawing, or inside `whenRead`. Every page first awaits `latest()` from `src/server/site.ts`.
+- `src/content/garden.ts` has the words of `/garden` and what the forest knows of it. `src/server/garden.ts` counts my commits on GitHub and reads the visitors' flowers, and `src/forest/plants/garden.ts` plants both. A visitor's note stays unseen until the owner says yes on `/admin/garden`, and is never logged. Of GitHub it only shows totals and links to repositories, never another account's name or a single commit.
 - `src/admin/fields.ts` describes every field the owner can change. The form and its checks both come from it. `src/server` has the database, the sign-in and the bucket.
 - `src/components/Frame.tsx` puts the saved words in place and leaves the forest out of `/admin`.
 - `src/components/Shell.tsx` holds the canvas, header, map, settings and music.

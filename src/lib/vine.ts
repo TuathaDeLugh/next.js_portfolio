@@ -22,7 +22,7 @@ export const BEND = BROAD ** 2 / DEEP;
 
 export type Strand = 0 | 1;
 /** `climb` is the way up again, which belongs to no page. */
-export type Part = 'home' | 'about' | 'work' | 'experience' | 'climb' | 'contact';
+export type Part = 'home' | 'about' | 'work' | 'experience' | 'garden' | 'climb' | 'contact';
 export interface Spot {
   x: number;
   y: number;
@@ -101,7 +101,7 @@ export function layVine(tall: number): Lay {
     long,
     low: lowest,
     joints,
-    parts: { home: [0, 2], about: [2, 5], work: [5, 10], experience: [10, 16], climb: [16, 23], contact: [23, 25] },
+    parts: { home: [0, 2], about: [2, 5], work: [5, 10], experience: [10, 16], garden: [16, 18], climb: [18, 23], contact: [23, 25] },
     at(s, into = { x: 0, y: 0, turn: 0 }) {
       const c = clamp(s, 0, long);
       const i = Math.min(long - 1, Math.floor(c));

@@ -1,3 +1,4 @@
+import { GARDEN } from './garden';
 import { EDUCATION as education, type Job, JOBS as jobs } from './jobs';
 import { ME as me } from './me';
 import { ABOUT as about, CONTACT as contact, EXPERIENCE as experience, HOME as home, LOST as lost, WAY as way, WORK as work } from './pages';
@@ -42,6 +43,8 @@ export let JOBS = FILES.jobs;
 export let EDUCATION = FILES.education;
 export let PROJECTS = FILES.projects;
 export let SMALLER = FILES.smaller;
+/** The same pages with the garden in its place, right before the last one. It isn't in WAY, because what was saved on the admin page doesn't know it. */
+export const walk = () => [...WAY.slice(0, -1), GARDEN, ...WAY.slice(-1)];
 /** Where else to find me. */
 export let LINKS: { name: string; url: string }[] = [];
 

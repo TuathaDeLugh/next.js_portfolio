@@ -434,10 +434,11 @@ export async function createWorld(options: Options) {
   }
 
   let bloomFor = '';
-  function moveFlowers(page: PageView | null) {
+  /** How much of the night flowers' branch has grown. */
+  let branched = 0;
+  function moveFlowers(dt: number, page: PageView | null) {
     const { flowers } = garden.own;
     if (!flowers) return;
-    flowers.group.visible &&= night > 0.25;
     if (place.id === 'contact' && page) {
       const boxes = PROJECTS.map((_, i) => page.slots.get(`flower-${i}`));
       const key = boxes.map((b) => b && `${b.x | 0},${b.y | 0},${b.height | 0}`).join() + lens.width + lens.height;
@@ -451,6 +452,11 @@ export async function createWorld(options: Options) {
         });
       }
     }
+    // The branch grows out as night falls and draws back as day breaks. It was simply there or not once, and that showed.
+    const due = bloomFor ? smooth(0.15, 0.8, night) : 0;
+    branched = dt ? branched + (due - branched) * (1 - Math.exp(-dt * 4.5)) : due;
+    flowers.grow(branched);
+    flowers.group.visible &&= branched > 0.004;
     // They open one after another once somebody has arrived, for every project that was read.
     PROJECTS.forEach(({ id }, i) => flowers.open(i, place.id === 'contact' && visited().has(`work/${id}`) && (still || arrived > 0.5 + i * 0.35) ? 1 : 0));
   }
@@ -659,7 +665,7 @@ export async function createWorld(options: Options) {
     moveLight(dt, end);
     moveLeaves(dt, here);
     movePods(here);
-    moveFlowers(here);
+    moveFlowers(dt, here);
     garden.own.giant?.light(place.id === 'experience' ? (here ? here.route : toStop) : 0);
 
     for (const item of garden.items) {

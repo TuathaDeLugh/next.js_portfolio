@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useRef } from 'react';
-import { ME, WAY } from '../content/live';
+import { ME, walk } from '../content/live';
 import { Go } from './forest';
 import { type Setting, Settings } from './Settings';
 
@@ -24,7 +24,7 @@ export function Header({ settings }: { settings: Setting[] }) {
           Menu
         </button>
         <nav id="pages" className="sheet" popover="auto" aria-label="Pages" ref={pages} onClick={() => pages.current?.hidePopover()}>
-          {WAY.map(({ path: to, name }) => (
+          {walk().map(({ path: to, name }) => (
             <Go key={to} href={to} aria-current={current(to)}>
               {name}
             </Go>

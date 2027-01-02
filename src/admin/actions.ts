@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { FILES, type Site } from '../content/live';
 import { drop, get, idOf, put } from '../server/bucket';
-import { hasDatabase, letters, uploads, versions } from '../server/db';
+import { flowers, hasDatabase, letters, uploads, versions } from '../server/db';
 import { isOwner, signIn, signOut } from '../server/owner';
 import { pack, unpack } from '../server/pack';
 import { saved } from '../server/site';
@@ -132,4 +132,20 @@ export async function removed(form: FormData) {
   if (!(await isOwner())) redirect('/admin');
   await (await letters()).deleteOne({ _id: String(form.get('id')) });
   redirect('/admin/messages');
+}
+
+/** Says yes to a visitor's flower, or takes it out of the ground again. */
+export async function planted(form: FormData) {
+  if (!(await isOwner())) redirect('/admin');
+  await (await flowers()).updateOne({ _id: String(form.get('id')) }, { $set: { planted: form.get('plant') === 'yes' ? new Date() : null } });
+  // The forest is on every page.
+  revalidatePath('/', 'layout');
+  redirect('/admin/garden');
+}
+
+export async function uprooted(form: FormData) {
+  if (!(await isOwner())) redirect('/admin');
+  await (await flowers()).deleteOne({ _id: String(form.get('id')) });
+  revalidatePath('/', 'layout');
+  redirect('/admin/garden');
 }
