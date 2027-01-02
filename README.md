@@ -75,5 +75,6 @@ These drive the Chrome or Edge that's already installed. Set `SITE` to where the
 npm run walk                                   # every link, back and forward: same canvas, no reload
 node scripts/modes.ts <folder> direct still    # refresh, Motion off and more; the file lists every part
 node scripts/speed.ts 1440x900 . about work    # frame rates at rest
+node scripts/load.ts 3 . about work            # how long a first visit takes, with nothing cached
 PASSWORD=... node scripts/admin.ts <folder>    # the whole admin page, on an empty database and a bucket of its own
 ```

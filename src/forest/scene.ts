@@ -2,7 +2,7 @@ import { Frustum, ImageBitmapLoader, LinearFilter, LinearMipmapLinearFilter, Lin
 import { PROJECTS } from '../content/live';
 import type { StepId } from '../lib/loading';
 import type { PageView } from '../lib/pilot';
-import { open as remember, opened, visited } from '../lib/visit';
+import { visited } from '../lib/visit';
 import { createFinish } from './finish';
 import { type Flight, flightAt, secondsFor } from './flight';
 import { createFrameMeter } from './frame-meter';
@@ -13,7 +13,7 @@ import { clamp, createAir, type Creature, type Frame, mix, smooth } from './kit'
 import { createBrush, createDrops, createLantern, createMotes } from './motes';
 import { FLOWERS_AWAY, GIANT, LEAVES, PERCH, type PlaceAt, type PlaceId, placeOf, PODS_AWAY, type Pose, PRINT } from './places';
 import { chipOf, qualityFor } from './quality';
-import { createSky } from './sky';
+import { createSky, type Outlook } from './sky';
 
 interface Options {
   canvas: HTMLCanvasElement;
@@ -30,6 +30,9 @@ interface Options {
   onLost(): void;
   onFound(): void;
 }
+
+/** What somebody sees of the sky where they start. Under the crowns it's only the far mist. */
+const outlookOf = ({ night, stops: [{ pose }] }: PlaceAt): Outlook => (pose.y < 40 ? 'below' : night > 0.2 ? 'night' : 'day');
 
 /** What is drawn for each pixel on the screen, from the best to the quickest. */
 const DENSITIES = [2, 1.75, 1.5, 1.25, 1, 0.85, 0.72, 0.6];
@@ -53,7 +56,7 @@ export async function createWorld(options: Options) {
   camera.rotation.order = 'YXZ';
   const scene = new Scene();
   const garden = createGarden(air, camera, small);
-  const sky = createSky(air, camera);
+  const sky = createSky(air, camera, outlookOf(placeOf(options.start)));
   const motes = createMotes(air, small);
   const brush = createBrush(air, camera);
   const drops = createDrops(air);
@@ -192,6 +195,7 @@ export async function createWorld(options: Options) {
       if (batch.length > 1) break;
     }
     fresh.forEach((o, i) => (o.visible = was[i]));
+    await garden.painted;
     let began = performance.now();
     for (let i = 0; i < fresh.length; i++) {
       await rest(hurry);
@@ -208,7 +212,8 @@ export async function createWorld(options: Options) {
       renderer.setRenderTarget(tiny);
       renderer.render(stand, camera);
       renderer.setRenderTarget(null);
-      parent?.add(object);
+      if (parent) parent.add(object);
+      else object.removeFromParent();
       object.visible = was[i];
       culled.forEach((o) => (o.frustumCulled = true));
       onShare?.((i + 1) / fresh.length);
@@ -232,9 +237,14 @@ export async function createWorld(options: Options) {
       },
     });
   }
-  const isReady = (id: PlaceId) => zonesFor(id).every((zone) => done.has(zone)) && picturesFor(id).every((i) => textures[i]);
+  /** The lowest stop that can be seen now, or is being flown to. */
+  const stopIn = (id: PlaceId) => {
+    const page = view();
+    return page?.id === id ? Math.ceil(page.route - 0.05) : id === to ? toStop : 0;
+  };
+  const isReady = (id: PlaceId) => zonesFor(id, stopIn(id)).every((zone) => done.has(zone)) && picturesFor(id).every((i) => textures[i]);
   async function prepare(id: PlaceId, hurry: boolean) {
-    await Promise.all([...picturesFor(id).map(picture), ...zonesFor(id).map((zone) => growZone(zone, hurry))]);
+    await Promise.all([...picturesFor(id).map(picture), ...zonesFor(id, stopIn(id)).map((zone) => growZone(zone, hurry))]);
   }
 
   // ---- the guide ----
@@ -374,7 +384,8 @@ export async function createWorld(options: Options) {
 
   // ---- leaves, pods and flowers ----
 
-  const openness: number[] = PROJECTS.map(({ id }) => (opened().has(id) ? 1 : 0));
+  /** 0 is rolled up, 1 is open. A leaf rolls up again behind whoever moves on, so that it opens anew each time. */
+  const openness: number[] = PROJECTS.map(() => 0);
   let held: number | null = null;
   let arrived = 0;
 
@@ -382,21 +393,23 @@ export async function createWorld(options: Options) {
     PROJECTS.forEach(({ id }, i) => {
       const leaf = garden.leaves[i];
       if (!leaf) return;
-      const here = (place.id === 'work' && Math.abs((page?.route ?? toStop) - i) < 0.42) || (place.id === `work/${id}` && (page?.route ?? 0) < 0.5);
-      if (here && (!flight || flight.time / flight.seconds > 0.5)) {
-        if (!opened().has(id)) remember(id);
-        void picture(i);
-      }
-      const goal = opened().has(id) ? 1 : 0;
+      const route = page?.route ?? toStop;
+      // The end of a project's page looks out on the next project's leaf.
+      const before = i > 0 && place.id === `work/${PROJECTS[i - 1].id}`;
+      const here = (place.id === 'work' && Math.abs(route - i) < 0.42) || (place.id === `work/${id}` && route < 0.5) || (before && route > 1.6);
+      const landing = !flight || flight.time / flight.seconds > 0.5;
+      if (here && landing) void picture(i);
+      // On the way to a leaf that's already open, it stays open.
+      const goal = here ? (landing ? 1 : openness[i]) : 0;
       if (openness[i] !== goal) {
-        // It starts slowly, and the last of it settles.
-        openness[i] = dt ? Math.min(1, openness[i] + dt / 2.4) : goal;
+        // It starts slowly, and the last of it settles. It rolls up faster than it opens.
+        openness[i] = dt ? (goal ? Math.min(1, openness[i] + dt / 2.4) : Math.max(0, openness[i] - dt / 1.3)) : goal;
         leaf.open(openness[i] < 1 ? 1 - (1 - openness[i]) ** 1.7 * (1 + 0.7 * openness[i]) : 1);
       } else if (openness[i] === 1) leaf.open(1);
       const ink = textures[i] && openness[i] > 0.55 ? 1 : 0;
       inks[i] = dt ? clamp(inks[i] + (ink ? dt / 0.55 : -dt)) : ink;
       leaf.picture(inks[i]);
-      if (place.id === 'work' && Math.abs((page?.route ?? toStop) - i) < 1.5) void picture(i);
+      if ((place.id === 'work' && Math.abs(route - i) < 1.5) || (before && route > 0.5)) void picture(i);
     });
   }
 
@@ -620,6 +633,8 @@ export async function createWorld(options: Options) {
     u.uSun.value.set(-Math.sin(round) * 0.86, 0.5, -Math.cos(round) * 0.86).normalize();
     // A place that isn't grown yet stays behind the mist.
     const hide = (flight ? flight.time / flight.seconds > 0.45 : true) && !isReady(to) ? 1 : 0;
+    // Somebody who scrolls down faster than it grows is waiting for it now.
+    if (hide) for (const zone of zonesFor(to, stopIn(to))) if (!hurried.has(zone)) void growZone(zone, true);
     veil += (hide - veil) * (1 - Math.exp(-passed * (hide ? 6 : 3.2)));
     u.uVeil.value = Math.max(veil > 0.004 ? veil : 0, flash);
     flash = Math.max(0, flash - passed * 4.5);
@@ -846,18 +861,20 @@ export async function createWorld(options: Options) {
     /** Gets everything for the first place ready, out of sight, and says how it's going. */
     async warm(report: (step: StepId, done: number, of?: number) => void) {
       const fixed = [sky.group, motes.group, brush.group, drops.group, lantern.group, guide.group];
-      const first = zonesFor(place.id);
+      const first = zonesFor(place.id, stopIn(place.id));
       report('shaders', 0);
-      const shares = new Map<Zone, number>();
-      for (const zone of first)
-        await growZone(zone, true, (share) => {
-          shares.set(zone, share);
-          report('shaders', [...shares.values()].reduce((a, b) => a + b, 0), first.length + 1);
-        });
-      await Promise.all([rehearse(fixed, () => true), finish?.warm()]);
+      // Fetched from the start, while there's other work to do.
+      const hung = Promise.all(picturesFor(place.id).map(picture));
+      const shares = new Map<Zone | 'fixed', number>();
+      const share = (part: Zone | 'fixed') => (done: number) => {
+        shares.set(part, done);
+        report('shaders', Math.min(first.length + 0.9, [...shares.values()].reduce((a, b) => a + b, 0)), first.length + 1);
+      };
+      // All at once: the driver mixes the shaders of one part while the next is still growing.
+      await Promise.all([rehearse(fixed, () => true, share('fixed')), finish?.warm(), ...first.map((zone) => growZone(zone, true, share(zone)))]);
       report('shaders', 1);
       report('pictures', 0);
-      await Promise.all(picturesFor(place.id).map(picture));
+      await hung;
       report('pictures', 1);
       // The first frames are always the slowest. Nobody sees these.
       for (let i = 0; i < 3; i++) {
@@ -874,11 +891,18 @@ export async function createWorld(options: Options) {
       // The rest of the forest grows while nobody is waiting for it.
       const idle = () => new Promise<void>((next) => ('requestIdleCallback' in window ? requestIdleCallback(() => next(), { timeout: 1500 }) : setTimeout(next, 200)));
       void (async () => {
-        for (const zone of ['trees', 'under', 'crown', 'floor'] as const) {
-          await idle();
-          if (!running) return;
-          await growZone(zone, false);
-        }
+        const grow = async (zones: readonly Zone[]) => {
+          for (const zone of zones) {
+            if (done.has(zone)) continue;
+            await idle();
+            if (!running) return;
+            await growZone(zone, false);
+          }
+        };
+        // What's further down this page comes first, then the rest of the sky, which can be seen from anywhere above the crowns.
+        await grow(zonesFor(place.id, place.stops.length - 1));
+        await sky.complete((whole) => rehearse([whole], () => true));
+        await grow(['trees', 'under', 'crown', 'floor']);
         for (let i = 0; i < PROJECTS.length; i++) {
           await idle();
           if (!running) return;

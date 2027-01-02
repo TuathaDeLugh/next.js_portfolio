@@ -44,7 +44,7 @@ A personal portfolio for Umang Sailor: several pages, all standing in one rainfo
 
 In Edge on an i7-8700 with Intel UHD 630, production build, 1440×900 unless it says otherwise.
 - Every page, the four moments, the animals, music, settings, contact form, sitemap, still pictures and link previews are built.
-- 137 tests pass, including the one that nothing solid stands in the camera's shaft.
+- 143 tests pass, including the ones that nothing solid stands in the camera's shaft or in the way of an opening leaf.
 - `npm run walk`: every page through its links, back, forward, and two links in one flight. Same canvas, no reload, no second loader, no errors.
 - One push of the wheel at a time reaches every stop from Home to Contact, and a push up goes back.
 - Every address opens alone and after a refresh. 320 px fits. The keyboard reaches everything with a visible focus.
@@ -57,7 +57,7 @@ On 1 January 2027 the owner asked for a **high-detail, over-engineered 3D world*
 
 `src/forest/quality.ts` picks `plain` (built-in graphics, phones) or `rich` (a real graphics card) once at the start, and everything made with `air` can read `air.quality`. `?detail=rich` or `?detail=plain` asks for one.
 
-1. **First loads got longer.** On the RTX the forest is up after 2.9 to 4.5 s, and up to 8.6 s in a browser with nothing cached, where it was 0.4 to 1.6 s. Nearly all of it is compiling shaders ("Mixing the light"). On desktop the opening tree once stood still for 1.4 s in that step, because the driver holds up the whole browser.
+1. **First loads**, on 2 January 2027: on the RTX with nothing cached, Home is up in 1.7 s (was 4.4), About in 3.6 (5.7) and Work in 4.5 (8.4). The UHD 770 was measured shortly before the end: Home 2.3 (4.0) and Work 3.7 (6.3). The page still stands still for up to 1 s in there, where it was 1.5 to 1.8. Measured with `node scripts/load.ts 3 . about work`. What's left is mostly growing the plants in the page itself, which could move to a worker too.
 2. First flights have single gaps of 139, 222 and 354 ms while the rest grows. Before, the worst was 174.
 3. A thin trunk shows a cut top at the lower right of the first stop of About.
 4. Experience is the heaviest page on built-in graphics, at 72 fps with 257,000 triangles. Plain About fell from 350,000 to 215,000.
@@ -78,6 +78,20 @@ Added on 1 January 2027, when the owner asked for it back. README.md says how to
 - The owner still has to run `npm run password`, and add `MONGO_URI` and `ADMIN_PASSWORD_HASH` to the host. The owner's real database has saved versions since 1 January 2027.
 - A project added there uses the still picture and link preview of `/work`, because `npm run stills` only makes them for what the code knows.
 - Links to other sites open in a new tab where there's a mouse, and in the same tab on phones.
+
+### Leaves open every time
+On 2 January 2027 the owner asked for the leaf to open at each visit, not once a tab, and for it to stop going through the tree behind it.
+- A leaf rolls up behind whoever moves on, and opens again when they come back. From `/work` into the same project it stays open. The end of a project page opens the next project's leaf, which stays open on the way there. With Motion off it's simply open.
+- The tree through the first leaf was the jaguar's, 31 m tall. It now leans out of the shaft. A tree fern, the frogs' stalks and two branches had the same fault at other leaves.
+- Tested with 1, 2, 5, 6 and 8 projects, and looked at with 5 at 1440 px on the dev server. From 6 projects the animals in the corners move up. New stills weren't made after this.
+
+### How it loads
+- Shaders are compiled while the next zone is still growing, and everything for the first place is asked for at once.
+- Leaves and bark are painted in three workers (`painter.ts`, `timber/painting.ts`).
+- The sky starts with the part its place can show. The whole of it follows in the background (`complete()` in `sky.ts`).
+- High up on `/work` nobody waits for the floor. Somebody who races down right after loading sees mist for about 0.3 s.
+- The rest of the forest is grown after about 22 s on Home, in small steps. A flight hurries what it needs.
+- After this: 145 fps on Home and Work, memory level over 25 flights, and `npm run walk` passes with 167 ms as its longest frame.
 
 ### Birds on the first screen
 The owner asked for more of them, close by. `createCloseBy()` in `macaws.ts` makes two flocks: blue-and-yellow macaws that wheel over the kapok, and cobalt-winged parakeets that cross above and rise over any macaw in their way. On a phone both fly in the sky above the name. Two more toucans sit on the limb. The flocks stay away at night. Measured with them, at rest: 143 to 145 fps on the RTX (1440 and 390 px wide), 72 on the UHD 770 for Home and Contact, as before.

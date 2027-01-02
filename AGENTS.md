@@ -23,11 +23,14 @@
 
 ## Traps
 - **The shaft.** The camera stays within 6.6 m of x = z = 0, and nothing solid may enter. `grow.test.ts` checks it.
+- **Room for the leaves.** A project's leaf swings back and up while it opens. `sweeps()` in `leaf.ts` knows the space it needs. Anything solid planted near one goes through `aside()`, `lifted()` or `holding()` in `grow.ts`. `grow.test.ts` checks it.
 - **Shader branches.** On Windows, a slope (`dFdx`, `fwidth`) or a texture lookup inside an `if` makes every pixel run both sides. It halved the frame rate once. Keep them outside, as `air()` does.
 - **Draw order.** three.js sorts solid things by material before distance. `see()` in `scene.ts` sets `renderOrder` so the nearest is painted first.
 - **Server actions** can be called by anyone. Each one in `src/admin/actions.ts` asks `isOwner()` first.
 - **The database** is shared with the old site. Only touch collections that start with `forest_`.
 - **The bucket** lets anyone write to it. Read from it only through `get()` in `src/server/bucket.ts`, which checks the file. Only touch `portfolio/forest`.
+- **Workers.** The file that starts a worker must not be imported by that worker, or the build never ends. What a worker needs from the kit is in `numbers.ts`, without three.js.
+- **Big shaders.** Windows unrolls every loop, so one large shader can hold up the first picture on its own. Split it with `defines`, as `sky.ts` does.
 - **New objects** have to be compiled before they show, or the first flight stutters. `grow.ts` and `warm()` do that.
 - **Words over the forest** need `data-words` on their box, which calms the picture behind them. At most two boxes a stop.
 - **Two checks at once** share the graphics chip. Measure frame rates with nothing else running.

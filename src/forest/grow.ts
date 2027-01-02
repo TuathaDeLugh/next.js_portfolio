@@ -11,9 +11,9 @@ import { createFlowers, type Flowers } from './flowers';
 import { createFoliage, type Kind, type Planting, shapeOf } from './foliage';
 import { createGiant, type Giant } from './giant';
 import { type Air, clamp, createRandom, type Creature, type Frame, mix, smooth } from './kit';
-import { createLeaf, type Leaf } from './leaf';
+import { createLeaf, type Leaf, sweeps } from './leaf';
 import { createShafts } from './motes';
-import { BOUGH, cornerHome, cornerYaw, GIANT, GREAT, HOMES, type Home, LEAVES, outside, PERCH, type PlaceId, PRINT, SHAFT, YAW } from './places';
+import { BOUGH, cornerHome, cornerYaw, GIANT, GREAT, HOMES, type Home, LEAVES, outside, PERCH, type PlaceId, placeOf, PRINT, SHAFT, YAW } from './places';
 import { BROMELIAD, bromeliad } from './plants/bromeliad';
 import { CACAO, CACAO_LEAF, pods as cacaoPods } from './plants/cacao';
 import { HAND, STONE, TWIGS, WINDFALL } from './plants/debris';
@@ -34,15 +34,16 @@ import { strangler } from './plants/strangler';
 import { createStems, type Stem } from './plants/wood';
 import { createPods, type Pods } from './pods';
 import { orderSculptures } from './sculptures';
-import { barkOf, createBough, createCrowns, createLianas, createTrunks, type CrownItem, type Detail, type LianaItem, paintJobs, trunkAt, type TrunkItem, twigs, youngCrown } from './trees';
+import { barkOf, createBough, createCrowns, createLianas, createTrunks, type CrownItem, type Detail, type LianaItem, painted, paintJobs, trunkAt, type TrunkItem, twigs, youngCrown } from './trees';
 
 /** Parts of the forest that are grown when somebody is about to see them. `trees` is always there. */
 export type Zone = 'trees' | 'crown' | 'under' | 'floor';
-export function zonesFor(id: PlaceId): Zone[] {
+/** What has to stand before a place can be seen. From high up on /work the floor is lost in the mist, so nobody waits for it there. */
+export function zonesFor(id: PlaceId, stop = 0): Zone[] {
   if (id === 'home' || id === 'contact') return ['trees'];
   if (id === 'about') return ['trees', 'crown'];
   if (id === 'experience') return ['trees', 'floor'];
-  if (id === 'work') return ['trees', 'under', 'floor'];
+  if (id === 'work') return (placeOf(id).stops[stop]?.pose.y ?? 0) > 18 ? ['trees', 'under'] : ['trees', 'under', 'floor'];
   return ['trees', 'under'];
 }
 
@@ -134,6 +135,13 @@ export function treeMap(small: boolean) {
     taken.push([x, z, 0.5]);
     slim.push({ x, z, far, radius: random.between(0.09, 0.2), height: random.between(18, 33), turn: random() * 6.28, buttress: 0, lean: random.between(0, 0.02), topped: true, crown: null });
   }
+  for (const all of [trunks, slim])
+    for (const t of all) {
+      const { x, z } = aside(t);
+      if (x === t.x && z === t.z) continue;
+      if (t.crown) t.crown = { ...t.crown, at: [t.crown.at[0] + x - t.x, t.crown.at[1], t.crown.at[2] + z - t.z] };
+      Object.assign(t, { x, z, far: Math.hypot(x, z) });
+    }
   shapeCrowns(trunks, slim);
   // Nearest first, so what stands behind something else is never painted.
   return { trunks: trunks.sort((a, b) => a.far - b.far), slim: slim.sort((a, b) => a.far - b.far) };
@@ -193,10 +201,50 @@ function shapeCrowns(trunks: Standing[], slim: Standing[]) {
   }
 }
 
+/** Whether a project's leaf passes through this point while it opens. */
+const brushes = (x: number, y: number, z: number, room?: number, before?: boolean) =>
+  LEAVES.some((leaf) => {
+    const [dx, dy, dz] = [x - leaf.x, y - leaf.y, z - leaf.z];
+    if (Math.abs(dy) > 6 || Math.abs(dx) > 7 || Math.abs(dz) > 7) return false;
+    const [c, s] = [Math.cos(leaf.yaw), Math.sin(leaf.yaw)];
+    return sweeps(leaf.words === 'left' ? 1 : -1, dx * c - dz * s, dy, dx * s + dz * c, room, before);
+  });
+/** Whether a leaf would open into this trunk, or into what climbs it. */
+const inTheWay = (t: TrunkItem) =>
+  LEAVES.some((leaf) => {
+    if (Math.hypot(leaf.x - t.x, leaf.z - t.z) > 9) return false;
+    for (let y = Math.max(0, leaf.y - 5); y < Math.min(t.height, leaf.y + 5); y += 0.25) {
+      const { at, radius } = trunkAt(t, y);
+      for (let i = 0; i < 9; i++) if (brushes(at.x + (i && Math.cos(i * 0.785) * (radius + 0.12)), y, at.z + (i && Math.sin(i * 0.785) * (radius + 0.12)), 0.15, true)) return true;
+    }
+    return false;
+  });
+/** A branch, lifted as far as it takes for the leaf below it to open. */
+function lifted(branch: (lift: number) => Vector3[], radius: number) {
+  for (let lift = 0; lift < 3; lift += 0.2) {
+    const path = branch(lift);
+    const curve = new CatmullRomCurve3(path, false, 'centripetal');
+    const touches = curve.getPoints(30).some(({ x, y, z }) => [0, -radius - 0.2, radius + 0.1].some((off) => brushes(x, y + off, z, radius + 0.1)));
+    if (!touches) return path;
+  }
+  return branch(0);
+}
+/** The same tree, a little further from the shaft if a leaf needs the room. */
+function aside<T extends TrunkItem>(t: T): T {
+  const far = Math.hypot(t.x, t.z);
+  for (let off = 0; off < 4; off += 0.2) {
+    const moved = { ...t, x: t.x * (1 + off / far), z: t.z * (1 + off / far) };
+    if (!inTheWay(moved)) return moved;
+  }
+  return t;
+}
+
 /** Grows the forest, a little at a time so the page never stops answering. */
 export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean, onTimed?: (what: string, ms: number) => void) {
   const group = new Group();
   const items: Item[] = [];
+  /** When the leaves and the bark can be drawn. The painting starts right away. */
+  const ready = painted(air);
   const { trunks, slim } = treeMap(small);
   /** Fewer plants on a phone. */
   const some = (n: number) => Math.max(1, Math.round(n * (small ? 0.55 : 1)));
@@ -246,8 +294,9 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
     const { center, radius } = shapeOf(kind, 1, air.quality).boundingSphere!;
     return center.length() + radius;
   };
-  /** Whether something at this spot would stand in front of the picture on a project's leaf. */
+  /** Whether something at this spot would stand in front of the picture on a project's leaf, or in the way while it opens. */
   const hides = (x: number, y: number, z: number) =>
+    brushes(x, y, z, 0) ||
     LEAVES.some((leaf) => {
       if (Math.abs(y - leaf.y) > PRINT.leafHigh / 2) return false;
       const ahead = (x * leaf.x + z * leaf.z) / Math.hypot(leaf.x, leaf.z);
@@ -389,14 +438,17 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
       return;
     }
   }
-  function palm(random: ReturnType<typeof createRandom>, at: { x: number; z: number }, y: number, kind: Kind, size: number, count = 11) {
+  function palm(random: ReturnType<typeof createRandom>, spot: { x: number; z: number }, y: number, kind: Kind, size: number, count = 11) {
+    const at = aside({ ...spot, radius: size * 0.035 + 0.04, height: y, turn: 0, buttress: 0 });
     plant(kind, rosette(random, { at: [at.x, y, at.z], count: some(count), size, rise: kind === FAN ? 0.45 : 0.6 }));
     if (rich && kind === PALM) plant(HEART, [{ at: [at.x, y + 0.02, at.z], turn: new Quaternion().setFromAxisAngle(UP, random() * 6.28), size: size * 0.62, hue: random.between(-0.1, 0.2), value: 1 }]);
     return { x: at.x, z: at.z, radius: size * 0.035 + 0.04, height: y, turn: random() * 6.28, buttress: 0, lean: 0 } satisfies TrunkItem;
   }
 
   function fernTree(random: ReturnType<typeof createRandom>, x: number, z: number, high: number, size: number) {
-    const fern = treeFern(random, { foot: new Vector3(x, floorAt(x, z), z), high, size, count: some(13), lean: 0.03 });
+    // As thick as it is, and as far as it leans.
+    const at = aside({ x, z, radius: 0.07 * size + 0.03 * high, height: high + 1, turn: 0, buttress: 0 });
+    const fern = treeFern(random, { foot: new Vector3(at.x, floorAt(at.x, at.z), at.z), high, size, count: some(13), lean: 0.03 });
     wood(rich ? fern.trunk : fern.trunk.slice(0, 1));
     plant(FERN, rich ? fern.fronds : fern.fronds.slice(0, some(13)));
     if (rich) plant(CROZIER, fern.rolled);
@@ -411,10 +463,21 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
     place.add(creature.group);
     return add(place, new Sphere(new Vector3(home.x, home.y, home.z), reach), { creature, step: (f) => creature.step?.(f) });
   }
-  /** The tree that an animal's branch grows out of. Trunks sway a little on their way up, so it's stood where it meets the branch. */
+  /** The tree that an animal's branch grows out of. Trunks sway a little on their way up, so it's stood where it meets the branch. It leans out of the shaft if a leaf opens higher up. */
   function holding(home: Home, join: readonly [number, number, number], tree: Omit<TrunkItem, 'x' | 'z'>): TrunkItem {
-    const { x, z } = new Vector3(...join).applyAxisAngle(UP, home.yaw).add(v3(home)).sub(trunkAt({ ...tree, x: 0, z: 0 }, home.y + join[1]).at);
-    return { ...tree, x, z };
+    const meet = new Vector3(...join).applyAxisAngle(UP, home.yaw).add(v3(home));
+    const stand = (way: Partial<TrunkItem>): TrunkItem => {
+      const leaning = { ...tree, ...way };
+      const { x, z } = meet.clone().sub(trunkAt({ ...leaning, x: 0, z: 0 }, home.y + join[1]).at);
+      return { ...leaning, x, z };
+    };
+    const upright = stand({});
+    if (!inTheWay(upright)) return upright;
+    for (let lean = 0.01; lean < 0.2; lean += 0.01) {
+      const t = stand({ lean, turn: Math.atan2(meet.z, meet.x) });
+      if (!inTheWay(t)) return t;
+    }
+    return upright;
   }
   const turned = new Quaternion();
   /** Leaves on the branch an animal came with. */
@@ -681,7 +744,7 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
         settle(toucan, createToucan(air, { seed: 12 }), 2.4);
         turned.setFromAxisAngle(UP, toucan.yaw);
         const way = (x: number, h: number, z: number) => new Vector3(x, h, z).applyQuaternion(turned).add(v3(toucan));
-        const curve = limb(random, [way(5, -0.9, -2), way(2.8, -0.3, -0.6), way(1.15, 0, 0)], 0.13, 16, 0.9, 0.5);
+        const curve = limb(random, lifted((lift) => [way(5, -0.9 + lift, -2), way(2.8, -0.3 + lift * 0.6, -0.6 - lift * 0.2), way(1.15, 0, 0)], 0.13), 0.13, 16, 0.9, 0.5);
         for (const t of [0.15, 0.4, 0.62]) plant(BROMELIAD, bromeliad(random, { at: list(curve.getPointAt(t).add(new Vector3(0, 0.08, 0))), out: UP, size: 0.8, young: 1, hue: 0.3 }));
         if (rich) {
           // An orchid beside the bird, moss under it, and a passion flower that has found the same branch.
@@ -710,12 +773,13 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
         settle(resident, frog, 2);
         for (const [ahead, right, radius] of [[11.2, 3.6, 0.34], [12.4, -0.6, 0.28], [10.4, 6, 0.22]] as const) {
           const at = outside(yaw + 0.25, ahead, right, 0);
-          const t = { x: at.x, z: at.z, radius, height: 43, turn: random() * 6.28, buttress: 0.1, lean: 0 };
+          const t = aside({ x: at.x, z: at.z, radius, height: 43, turn: random() * 6.28, buttress: 0.1, lean: 0 });
           palms.push(t);
           climb(random, t, { from: y - 5, high: 8.5, count: more(40, 24), size: 1.15, around: 0.62 });
           if (rich) for (const [up, off, what] of [[1.1, 0.5, 'bracket'], [-1.3, -0.6, 'bracket'], [4.2, 0.1, 'bromeliad'], [5.4, -0.5, 'fern'], [3.1, 0.7, 'orchid']] as const) perch(random, t, y + up * random.between(0.85, 1.15), inward(t.x, t.z) + off, what, what === 'bracket' ? 1.5 : 1);
         }
-        const fern = treeFern(random, { foot: v3(outside(yaw + 0.3, 9.9, 2.9, y - 8)), high: 6.1, size: 1.35, count: some(10), lean: 0.02 });
+        const foot = aside({ ...outside(yaw + 0.3, 9.9, 2.9, 0), radius: 0.3, height: y - 1, turn: 0, buttress: 0 });
+        const fern = treeFern(random, { foot: new Vector3(foot.x, y - 8, foot.z), high: 6.1, size: 1.35, count: some(10), lean: 0.02 });
         wood(rich ? [{ ...fern.trunk[0], from: fern.trunk[0].to }, ...fern.trunk.slice(1, 24)] : fern.trunk.slice(0, 1));
         // It stands on the side of a tree, so only its upper part is seen here.
         plant(FERN, rich ? fern.fronds : fern.fronds.slice(0, some(10)));
@@ -725,7 +789,7 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
         const at = resident;
         turned.setFromAxisAngle(UP, at.yaw);
         const way = (x: number, h: number, z: number) => new Vector3(x, h, z).applyQuaternion(turned).add(v3(at));
-        const path = [way(4.6, -1.5, -1.6), way(2.4, -0.55, -0.35), way(0.4, -0.12, 0.1), way(-1.8, 0.1, -0.3), way(-4, 0.7, -1.6)];
+        const path = lifted((lift) => [way(4.6, -1.5 + lift, -1.6), way(2.4, -0.55 + lift * 0.5, -0.35), way(0.4, -0.12, 0.1), way(-1.8, 0.1, -0.3), way(-4, 0.7, -1.6)], 0.19);
         const curve = limb(random, path, 0.19, 12, 0.8, 0.75);
         const frog = createFrog(air, { seed: 15 });
         sculptures?.dress('frog', frog);
@@ -953,13 +1017,14 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
   };
 
   const grown = new Map<Zone, Promise<void>>();
-  /** Zones grow one after another, because they share the beds. */
+  /** Zones grow one after another, because they share the beds. Getting them ready to draw is the driver's work, so the next one doesn't wait for that. */
   let last: Promise<void> = Promise.resolve();
   /** Gives the browser a turn. */
   const breathe = () => new Promise<void>((done) => setTimeout(done, 0));
 
   return {
     group,
+    painted: ready,
     items,
     leaves,
     own,
@@ -969,9 +1034,11 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
     grow(which: Zone, { hurry, ready }: { hurry(): boolean; ready(fresh: Item[]): Promise<void> }) {
       let going = grown.get(which);
       if (!going) {
-        going = last = last.then(async () => {
+        const fresh: Item[] = [];
+        const built = last.then(async () => {
           zone = which;
-          const run = async (jobs: Job[], fresh: Item[]) => {
+          let breath = performance.now();
+          const run = async (jobs: Job[]) => {
             for (const job of jobs) {
               const before = items.length;
               const began = performance.now();
@@ -982,14 +1049,17 @@ export function createGarden(air: Air, camera: PerspectiveCamera, small: boolean
                 item.object.visible = false;
                 fresh.push(item);
               }
-              if (!hurry()) await breathe();
+              // In a hurry too, so that the driver, the opening picture and the visitor all get a word in.
+              if (hurry() && performance.now() - breath < 40) continue;
+              await breathe();
+              breath = performance.now();
             }
           };
-          const fresh: Item[] = [];
-          await run(zones[which](), fresh);
-          await run(flush(), fresh);
-          await ready(fresh);
+          await run(zones[which]());
+          await run(flush());
         });
+        last = built;
+        going = built.then(() => ready(fresh));
         grown.set(which, going);
       }
       return going;

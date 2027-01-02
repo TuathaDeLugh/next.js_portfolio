@@ -41,11 +41,21 @@ export function southernCross(): Vector4[] {
   });
 }
 
+export interface Sky extends Part {
+  group: Mesh;
+  /** Gets the whole sky ready with `prepare`, and then shows it in place of the part it started with. */
+  complete(prepare: (whole: Mesh) => Promise<void>): Promise<void>;
+}
+/** Which part of it the first place needs. */
+export type Outlook = 'below' | 'day' | 'night';
+/** The whole sky takes a graphics driver over a second to get ready, and nobody can see all of it at once. So it starts with a part. */
+const PARTS: Record<Outlook, Record<string, number>> = { below: { BELOW: 1 }, day: { ABOVE: 1 }, night: { ABOVE: 1, STARS: 1 } };
+
 /**
  * Everything behind the trees, in one triangle as big as the screen. It's drawn last, so it only costs where nothing else is.
  * Above the canopy it's the sky, the far ridges and the lake of mist. Below, it's the far mist of the forest.
  */
-export function createSky(air: Air, camera: PerspectiveCamera): Part {
+export function createSky(air: Air, camera: PerspectiveCamera, first: Outlook): Sky {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
 
@@ -54,9 +64,9 @@ export function createSky(air: Air, camera: PerspectiveCamera): Part {
   /** Square to the Milky Way, which runs through the cross and its pointers. */
   const river = at(2).cross(at(6)).normalize();
 
-  const material = new ShaderMaterial({
+  const paint = (parts: Record<string, number>) => new ShaderMaterial({
     uniforms: { ...air.uniforms, uFrame: { value: camera.matrixWorld }, uBack: { value: camera.projectionMatrixInverse }, uCross: { value: cross }, uRiver: { value: river }, uMoonAt: { value: inSky(9.4, 17.4) } },
-    defines: air.quality === 'rich' ? { RICH: 1, RIDGES: 6 } : { RIDGES: 4 },
+    defines: { ...parts, ...(air.quality === 'rich' ? { RICH: 1, RIDGES: 6 } : { RIDGES: 4 }) },
     depthWrite: false,
     vertexShader: /* glsl */ `${COMMON}
 uniform mat4 uFrame, uBack;
@@ -225,6 +235,7 @@ vec3 above(vec3 dir, float pixel) {
       stroke = max(stroke, heap.x * 1.2);
     #endif
 
+    #ifdef STARS
     if (uNight > 0.25) {
       float seen = smoothstep(0.25, 1.0, uNight) * smoothstep(0.02, 0.3, dir.y) * (1.0 - stroke * 0.7);
       // The Milky Way: a pale river with a dark bank down its middle.
@@ -268,6 +279,7 @@ vec3 above(vec3 dir, float pixel) {
         hot += face.rgb * face.a * up_ * 0.25 * (1.0 - stroke);
       }
     }
+    #endif
     // A soft round light in the haze, not a flare.
     float disc = acos(clamp(dot(dir, low), -1.0, 1.0));
     c = mix(c, vSunny, exp(-disc * disc * 60.0) * 0.6 * day * smoothstep(0.0, 0.05, dir.y));
@@ -438,8 +450,14 @@ void main() {
   vec3 c = vec3(0.0);
   // Diving into the lake, the mist closes over the ridges first and over the sky last.
   float k = smoothstep(0.0, 1.0, clamp(uAbove * 1.6 - 0.6 * smoothstep(0.6, -0.1, dir.y), 0.0, 1.0));
-  if (k < 1.0) c = below(dir, pixel);
-  if (k > 0.0) c = mix(c, above(dir, pixel), k);
+  #if defined(ABOVE) && defined(BELOW)
+    if (k < 1.0) c = below(dir, pixel);
+    if (k > 0.0) c = mix(c, above(dir, pixel), k);
+  #elif defined(ABOVE)
+    c = above(dir, pixel);
+  #else
+    c = below(dir, pixel);
+  #endif
   // A grain finer than one step of the screen's colours, so wide washes don't show bands.
   c += (hash(gl_FragCoord.xy * 0.731) - 0.5) / 200.0;
   // In the field notes the sky is bare paper.
@@ -450,14 +468,28 @@ void main() {
 }`,
   });
 
-  const group = new Mesh(geometry, material);
-  group.frustumCulled = false;
-  group.renderOrder = 50;
+  const meshOf = (parts: Record<string, number>) => {
+    const mesh = new Mesh(geometry, paint(parts));
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 50;
+    return mesh;
+  };
+  const group = meshOf(PARTS[first]);
+  let gone = false;
   return {
     group,
+    async complete(prepare) {
+      const whole = meshOf({ ...PARTS.below, ...PARTS.night });
+      await prepare(whole);
+      if (gone) return whole.material.dispose();
+      const part = group.material;
+      group.material = whole.material;
+      part.dispose();
+    },
     dispose() {
+      gone = true;
       geometry.dispose();
-      material.dispose();
+      group.material.dispose();
     },
   };
 }
